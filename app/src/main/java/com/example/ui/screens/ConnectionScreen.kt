@@ -66,17 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.ConnectionState
 import com.example.model.DiscoveredPc
 import com.example.model.SavedDevice
-import com.example.ui.theme.CyanContainer
-import com.example.ui.theme.CyanPrimary
-import com.example.ui.theme.SlateBackground
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.SlateSurface
-import com.example.ui.theme.TechAmber
-import com.example.ui.theme.TechGreen
-import com.example.ui.theme.TechRed
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.DeskLinkTheme
 import com.example.viewmodel.MainViewModel
 import com.example.viewmodel.TransportMode
 
@@ -87,6 +77,7 @@ fun ConnectionScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = DeskLinkTheme.colors
     val connectionState by viewModel.effectiveConnectionState.collectAsState()
     val latencyMs by viewModel.client.latencyMs.collectAsState()
     val discoveredPcs by viewModel.lanDiscovery.discoveredPcs.collectAsState()
@@ -111,15 +102,16 @@ fun ConnectionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(SlateBackground)
+            .background(colors.background)
             .padding(14.dp)
             .verticalScroll(rememberScrollState())
             .testTag("connection_screen")
     ) {
         // Hero Active Connection Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = SlateSurface),
+            colors = CardDefaults.cardColors(containerColor = colors.surface),
             shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -128,18 +120,18 @@ fun ConnectionScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(CyanContainer),
+                                .background(colors.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (currentTransport == TransportMode.BLUETOOTH) Icons.Default.Bluetooth else Icons.Default.Laptop,
                                 contentDescription = null,
-                                tint = CyanPrimary,
+                                tint = colors.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -153,7 +145,7 @@ fun ConnectionScreen(
                                     is ConnectionState.Error -> "Connection Failed"
                                     ConnectionState.Disconnected -> "Not Connected"
                                 },
-                                color = TextPrimary,
+                                color = colors.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -166,10 +158,10 @@ fun ConnectionScreen(
                                     ConnectionState.Disconnected -> if (currentTransport == TransportMode.BLUETOOTH) "Select a Bluetooth PC below" else "Select a Wi-Fi PC or enter IP below"
                                 },
                                 color = when (connectionState) {
-                                    is ConnectionState.Connected -> TechGreen
-                                    is ConnectionState.Connecting -> TechAmber
-                                    is ConnectionState.Error -> TechRed
-                                    else -> TextSecondary
+                                    is ConnectionState.Connected -> colors.green
+                                    is ConnectionState.Connecting -> colors.amber
+                                    is ConnectionState.Error -> colors.red
+                                    else -> colors.textSecondary
                                 },
                                 fontSize = 12.sp,
                                 maxLines = 1
@@ -181,8 +173,8 @@ fun ConnectionScreen(
                     if (connectionState is ConnectionState.Connected || connectionState is ConnectionState.DemoMode) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = SlateBackground,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder)
+                            color = colors.background,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -192,12 +184,12 @@ fun ConnectionScreen(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(TechGreen)
+                                        .background(colors.green)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (currentTransport == TransportMode.BLUETOOTH) "Bluetooth" else "${latencyMs}ms",
-                                    color = TechGreen,
+                                    color = colors.green,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -210,11 +202,12 @@ fun ConnectionScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = { viewModel.disconnect() },
-                        colors = ButtonDefaults.buttonColors(containerColor = SlateCard, contentColor = TechRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceVariant, contentColor = colors.red),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, TechRed.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .height(48.dp)
+                            .border(1.dp, colors.red.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                     ) {
                         Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -226,85 +219,40 @@ fun ConnectionScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Connection Instructions & App Settings Banner
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateCard),
-            shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
-            modifier = Modifier.fillMaxWidth()
+        // Compact Quick Actions Row (Setup Guide & PC Script)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
+            OutlinedButton(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("btn_open_instructions_settings")
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "📖 Connection Instructions & Settings",
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Step-by-step pairing guide, firewall help & controls",
-                        color = TextSecondary,
-                        fontSize = 11.sp
-                    )
-                }
-
-                Button(
-                    onClick = onOpenSettings,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.testTag("btn_open_instructions_settings")
-                ) {
-                    Text("Read Guide", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("Setup Guide", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Get Companion Server Banner
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CyanContainer.copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
+            Button(
+                onClick = onOpenServerDialog,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.primary
+                ),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f)),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("btn_get_server_guide")
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Windows 10/11 Companion Server",
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Supports both Wi-Fi and Bluetooth SPP connections",
-                        color = CyanPrimary,
-                        fontSize = 11.sp
-                    )
-                }
-
-                Button(
-                    onClick = onOpenServerDialog,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.testTag("btn_get_server_guide")
-                ) {
-                    Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Server Script", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("PC Script", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -315,7 +263,7 @@ fun ConnectionScreen(
         // ==========================================
         Text(
             text = "SELECT CONNECTION METHOD",
-            color = CyanPrimary,
+            color = colors.primary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
@@ -326,17 +274,18 @@ fun ConnectionScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(SlateSurface)
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Surface(
                 onClick = { viewModel.setTransportMode(TransportMode.WIFI) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (currentTransport == TransportMode.WIFI) CyanPrimary else Color.Transparent,
+                color = if (currentTransport == TransportMode.WIFI) colors.primary else Color.Transparent,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(48.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -346,13 +295,13 @@ fun ConnectionScreen(
                     Icon(
                         imageVector = Icons.Default.Wifi,
                         contentDescription = null,
-                        tint = if (currentTransport == TransportMode.WIFI) SlateBackground else TextSecondary,
+                        tint = if (currentTransport == TransportMode.WIFI) colors.onPrimary else colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Wi-Fi / Hotspot",
-                        color = if (currentTransport == TransportMode.WIFI) SlateBackground else TextSecondary,
+                        color = if (currentTransport == TransportMode.WIFI) colors.onPrimary else colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -369,10 +318,10 @@ fun ConnectionScreen(
                     }
                 },
                 shape = RoundedCornerShape(10.dp),
-                color = if (currentTransport == TransportMode.BLUETOOTH) CyanPrimary else Color.Transparent,
+                color = if (currentTransport == TransportMode.BLUETOOTH) colors.primary else Color.Transparent,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(48.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -382,13 +331,13 @@ fun ConnectionScreen(
                     Icon(
                         imageVector = Icons.Default.Bluetooth,
                         contentDescription = null,
-                        tint = if (currentTransport == TransportMode.BLUETOOTH) SlateBackground else TextSecondary,
+                        tint = if (currentTransport == TransportMode.BLUETOOTH) colors.onPrimary else colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Bluetooth (Direct)",
-                        color = if (currentTransport == TransportMode.BLUETOOTH) SlateBackground else TextSecondary,
+                        color = if (currentTransport == TransportMode.BLUETOOTH) colors.onPrimary else colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -409,7 +358,7 @@ fun ConnectionScreen(
             ) {
                 Text(
                     text = "PAIRED BLUETOOTH DEVICES",
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
@@ -421,10 +370,9 @@ fun ConnectionScreen(
                         } else {
                             viewModel.bluetoothManager.refreshPairedDevices()
                         }
-                    },
-                    modifier = Modifier.size(32.dp)
+                    }
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.primary, modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -432,36 +380,38 @@ fun ConnectionScreen(
 
             if (!isBtEnabled) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = SlateCard),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                     shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Default.BluetoothDisabled, contentDescription = null, tint = TechAmber, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Default.BluetoothDisabled, contentDescription = null, tint = colors.amber, modifier = Modifier.size(32.dp))
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("Bluetooth is Turned Off", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("Enable Bluetooth on your phone and PC to connect directly.", color = TextSecondary, fontSize = 11.sp)
+                        Text("Bluetooth is Turned Off", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Enable Bluetooth on your phone and PC to connect directly.", color = colors.textSecondary, fontSize = 11.sp)
                     }
                 }
             } else if (pairedBtDevices.isEmpty()) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = SlateCard),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                     shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Default.Bluetooth, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Default.Bluetooth, contentDescription = null, tint = colors.primary, modifier = Modifier.size(32.dp))
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("No Paired PC Found", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("No Paired PC Found", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(
                             text = "1. Go to Windows Settings -> Bluetooth & Devices.\n2. Pair your phone with your PC.\n3. Return here and tap Refresh to connect!",
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 16.sp
                         )
@@ -472,8 +422,8 @@ fun ConnectionScreen(
                     Surface(
                         onClick = { viewModel.connectBluetooth(dev.address, dev.name) },
                         shape = RoundedCornerShape(10.dp),
-                        color = SlateSurface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
+                        color = colors.surface,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
@@ -486,21 +436,21 @@ fun ConnectionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.BluetoothConnected, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.BluetoothConnected, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Text(text = dev.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text(text = dev.address, color = TextSecondary, fontSize = 11.sp)
+                                    Text(text = dev.name, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(text = dev.address, color = colors.textSecondary, fontSize = 11.sp)
                                 }
                             }
 
                             Button(
                                 onClick = { viewModel.connectBluetooth(dev.address, dev.name) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(34.dp)
+                                modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Connect", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Connect", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -517,11 +467,11 @@ fun ConnectionScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Sensors, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Sensors, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "AUTO-DETECTED ON WI-FI",
-                        color = TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
@@ -529,13 +479,12 @@ fun ConnectionScreen(
                 }
 
                 IconButton(
-                    onClick = { viewModel.lanDiscovery.startScan() },
-                    modifier = Modifier.size(32.dp)
+                    onClick = { viewModel.lanDiscovery.startScan() }
                 ) {
                     if (isScanning) {
-                        CircularProgressIndicator(color = CyanPrimary, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "Scan", tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Refresh, contentDescription = "Scan", tint = colors.primary, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -545,8 +494,8 @@ fun ConnectionScreen(
             if (discoveredPcs.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = SlateCard,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
+                    color = colors.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -555,12 +504,12 @@ fun ConnectionScreen(
                     ) {
                         Text(
                             text = "No PC detected yet on this Wi-Fi network",
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             fontSize = 12.sp
                         )
                         Text(
                             text = "Start desklink_server.py on your PC or connect manually below.",
-                            color = TextSecondary.copy(alpha = 0.7f),
+                            color = colors.textSecondary.copy(alpha = 0.75f),
                             fontSize = 11.sp
                         )
                     }
@@ -570,8 +519,8 @@ fun ConnectionScreen(
                     Surface(
                         onClick = { viewModel.connectTo(pc.ip, pc.port, pc.name) },
                         shape = RoundedCornerShape(10.dp),
-                        color = SlateSurface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary),
+                        color = colors.surface,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
@@ -584,16 +533,16 @@ fun ConnectionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text(text = pc.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text(text = "${pc.ip}:${pc.port} • ${pc.os}", color = CyanPrimary, fontSize = 11.sp)
+                                Text(text = pc.name, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(text = "${pc.ip}:${pc.port} • ${pc.os}", color = colors.primary, fontSize = 11.sp)
                             }
                             Button(
                                 onClick = { viewModel.connectTo(pc.ip, pc.port, pc.name) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(34.dp)
+                                modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Connect", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Connect", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -605,15 +554,16 @@ fun ConnectionScreen(
             // Manual Connection Form
             Text(
                 text = "DIRECT IP CONNECTION",
-                color = TextSecondary,
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Card(
-                colors = CardDefaults.cardColors(containerColor = SlateSurface),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
                 shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -627,12 +577,14 @@ fun ConnectionScreen(
                             label = { Text("Laptop IP Address", fontSize = 12.sp) },
                             placeholder = { Text("e.g. 192.168.1.150") },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanPrimary,
-                                unfocusedBorderColor = SlateBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = SlateBackground,
-                                unfocusedContainerColor = SlateBackground
+                                focusedBorderColor = colors.primary,
+                                unfocusedBorderColor = colors.border,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                focusedContainerColor = colors.background,
+                                unfocusedContainerColor = colors.background,
+                                focusedLabelColor = colors.primary,
+                                unfocusedLabelColor = colors.textSecondary
                             ),
                             singleLine = true,
                             modifier = Modifier
@@ -646,12 +598,14 @@ fun ConnectionScreen(
                             label = { Text("Port", fontSize = 12.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanPrimary,
-                                unfocusedBorderColor = SlateBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = SlateBackground,
-                                unfocusedContainerColor = SlateBackground
+                                focusedBorderColor = colors.primary,
+                                unfocusedBorderColor = colors.border,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                focusedContainerColor = colors.background,
+                                unfocusedContainerColor = colors.background,
+                                focusedLabelColor = colors.primary,
+                                unfocusedLabelColor = colors.textSecondary
                             ),
                             singleLine = true,
                             modifier = Modifier
@@ -671,27 +625,29 @@ fun ConnectionScreen(
                                 val port = manualPort.toIntOrNull() ?: 8765
                                 viewModel.connectTo(manualIp.trim(), port)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
-                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1.3f)
-                                .height(44.dp)
+                                .height(48.dp)
                                 .testTag("btn_connect_manual")
                         ) {
                             Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Connect to PC", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Connect PC", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
 
                         OutlinedButton(
                             onClick = { viewModel.startDemoMode() },
-                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(48.dp)
                                 .testTag("btn_practice_demo_mode")
                         ) {
-                            Text("Practice Mode", fontSize = 11.sp)
+                            Text("Try Demo", fontSize = 12.sp)
                         }
                     }
                 }
@@ -703,7 +659,7 @@ fun ConnectionScreen(
             if (savedDevices.isNotEmpty()) {
                 Text(
                     text = "SAVED COMPUTERS",
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
@@ -712,8 +668,8 @@ fun ConnectionScreen(
                 savedDevices.forEach { dev ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = SlateCard,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
+                        color = colors.surface,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
@@ -730,25 +686,23 @@ fun ConnectionScreen(
                                     .weight(1f)
                                     .clickable { viewModel.connectToSaved(dev) }
                             ) {
-                                Text(text = dev.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text(text = "${dev.ip}:${dev.port}", color = TextSecondary, fontSize = 11.sp)
+                                Text(text = dev.name, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(text = "${dev.ip}:${dev.port}", color = colors.textSecondary, fontSize = 11.sp)
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Button(
                                     onClick = { viewModel.connectToSaved(dev) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SlateSurface, contentColor = CyanPrimary),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceVariant, contentColor = colors.primary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.height(48.dp)
                                 ) {
-                                    Text("Connect", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Connect", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
-                                Spacer(modifier = Modifier.width(4.dp))
                                 IconButton(
-                                    onClick = { viewModel.deleteSavedDevice(dev.id) },
-                                    modifier = Modifier.size(30.dp)
+                                    onClick = { viewModel.deleteSavedDevice(dev.id) }
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

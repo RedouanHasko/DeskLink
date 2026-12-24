@@ -6,8 +6,21 @@ import com.example.model.SavedDevice
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
 class PreferencesManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("desklink_prefs", Context.MODE_PRIVATE)
+
+    var themeMode: ThemeMode
+        get() {
+            val raw = prefs.getString("theme_mode", ThemeMode.DARK.name) ?: ThemeMode.DARK.name
+            return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.DARK)
+        }
+        set(value) = prefs.edit().putString("theme_mode", value.name).apply()
 
     var mouseSensitivity: Float
         get() = prefs.getFloat("mouse_sensitivity", 1.2f)
@@ -38,7 +51,7 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putBoolean("haptic_feedback", value).apply()
 
     var autoClipboardSync: Boolean
-        get() = prefs.getBoolean("auto_clipboard_sync", false)
+        get() = prefs.getBoolean("auto_clipboard_sync", true)
         set(value) = prefs.edit().putBoolean("auto_clipboard_sync", value).apply()
 
     var autoOpenKeyboardOnTextField: Boolean
@@ -70,10 +83,11 @@ class PreferencesManager(context: Context) {
             .putBoolean("two_finger_right_click", true)
             .putBoolean("edge_scroll_enabled", true)
             .putBoolean("haptic_feedback", true)
-            .putBoolean("auto_clipboard_sync", false)
+            .putBoolean("auto_clipboard_sync", true)
             .putBoolean("auto_open_keyboard", true)
             .putBoolean("auto_open_keyboard_click", false)
             .putString("default_screen_quality", "Balanced")
+            .putString("theme_mode", ThemeMode.DARK.name)
             .apply()
     }
 

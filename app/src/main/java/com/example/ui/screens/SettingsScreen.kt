@@ -59,7 +59,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,17 +81,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.ui.theme.CyanContainer
-import com.example.ui.theme.CyanPrimary
-import com.example.ui.theme.SlateBackground
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.SlateSurface
-import com.example.ui.theme.TechAmber
-import com.example.ui.theme.TechGreen
-import com.example.ui.theme.TechRed
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.data.ThemeMode
+import com.example.ui.theme.DeskLinkTheme
 import com.example.viewmodel.MainViewModel
 
 @Composable
@@ -96,7 +91,9 @@ fun SettingsDialog(
     onDismiss: () -> Unit,
     onOpenServerScript: () -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     val context = LocalContext.current
+    val currentThemeMode by viewModel.themeMode.collectAsState()
 
     // Local mutable state reflecting preferences
     var mouseSens by remember { mutableFloatStateOf(viewModel.prefs.mouseSensitivity) }
@@ -134,8 +131,8 @@ fun SettingsDialog(
                 .fillMaxHeight(0.92f)
                 .clip(RoundedCornerShape(22.dp))
                 .testTag("settings_dialog"),
-            color = SlateSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder)
+            color = colors.surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
         ) {
             Column(
                 modifier = Modifier
@@ -153,13 +150,13 @@ fun SettingsDialog(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(CyanContainer),
+                                .background(colors.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = null,
-                                tint = CyanPrimary,
+                                tint = colors.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -167,13 +164,13 @@ fun SettingsDialog(
                         Column {
                             Text(
                                 text = "Settings & Setup Guide",
-                                color = TextPrimary,
+                                color = colors.textPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Instructions & Customization",
-                                color = CyanPrimary,
+                                text = "Theme, Controls & Setup",
+                                color = colors.primary,
                                 fontSize = 12.sp
                             )
                         }
@@ -186,19 +183,59 @@ fun SettingsDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = TextSecondary
+                            tint = colors.textSecondary
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                // Quick Theme Appearance Selector (Always accessible at top of Settings)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceVariant.copy(alpha = 0.65f))
+                        .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ThemeOptionChip(
+                        label = "System",
+                        icon = Icons.Rounded.BrightnessAuto,
+                        isSelected = currentThemeMode == ThemeMode.SYSTEM,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_theme_system")
+                    ) { viewModel.setThemeMode(ThemeMode.SYSTEM) }
+
+                    ThemeOptionChip(
+                        label = "Light",
+                        icon = Icons.Rounded.LightMode,
+                        isSelected = currentThemeMode == ThemeMode.LIGHT,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_theme_light")
+                    ) { viewModel.setThemeMode(ThemeMode.LIGHT) }
+
+                    ThemeOptionChip(
+                        label = "Dark",
+                        icon = Icons.Rounded.DarkMode,
+                        isSelected = currentThemeMode == ThemeMode.DARK,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_theme_dark")
+                    ) { viewModel.setThemeMode(ThemeMode.DARK) }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 // Navigation Filter Chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(SlateCard)
+                        .background(colors.surfaceVariant.copy(alpha = 0.5f))
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -222,12 +259,9 @@ fun SettingsDialog(
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (selectedTab == 0) {
-                        // ==========================================
-                        // TAB 0: STEP-BY-STEP CONNECTION INSTRUCTIONS
-                        // ==========================================
                         Text(
                             text = "HOW TO CONNECT TO YOUR PC (5 STEPS)",
-                            color = CyanPrimary,
+                            color = colors.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
@@ -235,16 +269,15 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // STEP 1
                         StepCard(
                             stepNumber = "1",
                             title = "Connect to Same Wi-Fi or Hotspot",
                             desc = "Ensure your phone and your Windows laptop are on the same Wi-Fi network.",
-                            badge = "⚡ Hotspot gives lowest ~4ms ping"
+                            badge = "Lowest ping"
                         ) {
                             Text(
-                                text = "💡 Pro Tip: On Windows 10/11, enable 'Mobile Hotspot' in Settings and connect your phone to it directly. This guarantees direct connection without router interference!",
-                                color = TextSecondary,
+                                text = "Pro Tip: On Windows 10/11, enable 'Mobile Hotspot' in Settings and connect your phone to it directly. This guarantees direct connection without router interference!",
+                                color = colors.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp
                             )
@@ -252,19 +285,18 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // STEP 2
                         StepCard(
                             stepNumber = "2",
                             title = "Install Python Dependencies on PC",
                             desc = "Open PowerShell or Command Prompt on your PC and run this single command:",
-                            badge = "One-time setup"
+                            badge = "One-time"
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(SlateBackground)
-                                    .padding(8.dp)
+                                    .background(colors.codeBackground)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -272,43 +304,41 @@ fun SettingsDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "pip install --default-timeout=1000 websockets pyautogui pillow",
-                                        color = TechGreen,
+                                        text = "pip install --only-binary :all: websockets pillow",
+                                        color = Color(0xFF34D399),
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 11.sp,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
-                                        onClick = { copyCommand("pip install --default-timeout=1000 websockets pyautogui pillow") },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = { copyCommand("pip install --only-binary :all: websockets pillow") }
                                     ) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = CyanPrimary, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "💡 Tip: On Windows, mouse & keyboard works natively even without pyautogui! Only 'websockets' is required.",
-                                color = TextSecondary,
+                                text = "Tip: On Windows, mouse & keyboard works natively even without pyautogui! Only 'websockets' is required.",
+                                color = colors.textSecondary,
                                 fontSize = 10.sp
                             )
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // STEP 3
                         StepCard(
                             stepNumber = "3",
                             title = "Run the Companion Server Script",
                             desc = "Run the companion Python server on your PC:",
-                            badge = "Free & Zero Bloat"
+                            badge = "Offline"
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(SlateBackground)
-                                    .padding(8.dp)
+                                    .background(colors.codeBackground)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -317,16 +347,15 @@ fun SettingsDialog(
                                 ) {
                                     Text(
                                         text = "python desklink_server.py",
-                                        color = TechGreen,
+                                        color = Color(0xFF34D399),
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 11.sp,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
-                                        onClick = { copyCommand("python desklink_server.py") },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = { copyCommand("python desklink_server.py") }
                                     ) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = CyanPrimary, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -335,11 +364,13 @@ fun SettingsDialog(
 
                             Button(
                                 onClick = onOpenServerScript,
-                                colors = ButtonDefaults.buttonColors(containerColor = CyanContainer, contentColor = CyanPrimary),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.primary),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
                             ) {
-                                Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Get & Copy Python Script", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
@@ -347,7 +378,6 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // STEP 4
                         StepCard(
                             stepNumber = "4",
                             title = "Allow Windows Defender Firewall",
@@ -357,21 +387,17 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // STEP 5
                         StepCard(
                             stepNumber = "5",
                             title = "Tap Connect in the App",
                             desc = "Go to the 'Connect' tab in the app. Your PC will appear automatically in the list. Tap 'Connect' or enter the IP address printed in your PC terminal!",
-                            badge = "Instant Pairing"
+                            badge = "Instant"
                         )
 
                     } else if (selectedTab == 1) {
-                        // ==========================================
-                        // TAB 1: CONTROLS & SENSITIVITY CUSTOMIZATION
-                        // ==========================================
                         Text(
                             text = "SUPPORTED MULTI-FINGER GESTURES",
-                            color = CyanPrimary,
+                            color = colors.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
@@ -380,31 +406,31 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = SlateCard),
+                            colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(14.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f)),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
                                     text = "Windows 10/11 Precision Gestures",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 GestureItemRow("1 Finger", "Drag to move cursor • Tap to Left Click")
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 6.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 6.dp))
                                 GestureItemRow("2 Fingers Tap", "Right Click")
                                 GestureItemRow("2 Fingers Drag", "Smooth Scroll (Vertical & Horizontal)")
                                 GestureItemRow("2 Fingers Pinch", "Zoom In / Out (Ctrl + Scroll)")
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 6.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 6.dp))
                                 GestureItemRow("3 Fingers Tap", "Middle Click (Open in new tab)")
                                 GestureItemRow("3 Fingers Swipe Up", "Task View (Win + Tab)")
                                 GestureItemRow("3 Fingers Swipe Down", "Show Desktop (Win + D)")
                                 GestureItemRow("3 Fingers Swipe Left/Right", "Switch Windows (Alt + Tab)")
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 6.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 6.dp))
                                 GestureItemRow("4 Fingers Tap", "Windows Action Center (Win + A)")
                             }
                         }
@@ -413,7 +439,7 @@ fun SettingsDialog(
 
                         Text(
                             text = "MOUSE & TRACKPAD SETTINGS",
-                            color = CyanPrimary,
+                            color = colors.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
@@ -422,15 +448,15 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = SlateCard),
+                            colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                // Pointer Speed
                                 Text(
                                     text = "Cursor Sensitivity (${"%.1f".format(mouseSens)}x)",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -441,15 +467,18 @@ fun SettingsDialog(
                                         viewModel.prefs.mouseSensitivity = it
                                     },
                                     valueRange = 0.5f..3.0f,
-                                    colors = SliderDefaults.colors(thumbColor = CyanPrimary, activeTrackColor = CyanPrimary)
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = colors.primary,
+                                        activeTrackColor = colors.primary,
+                                        inactiveTrackColor = colors.border
+                                    )
                                 )
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                // Scroll Speed
                                 Text(
                                     text = "Scroll Wheel Sensitivity (${"%.1f".format(scrollSens)}x)",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -460,12 +489,15 @@ fun SettingsDialog(
                                         viewModel.prefs.scrollSensitivity = it
                                     },
                                     valueRange = 0.5f..2.5f,
-                                    colors = SliderDefaults.colors(thumbColor = CyanPrimary, activeTrackColor = CyanPrimary)
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = colors.primary,
+                                        activeTrackColor = colors.primary,
+                                        inactiveTrackColor = colors.border
+                                    )
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Invert Scroll
                                 SettingToggleRow(
                                     title = "Invert Scroll Direction",
                                     desc = "Reverse natural scrolling direction",
@@ -476,9 +508,8 @@ fun SettingsDialog(
                                     }
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Tap to Click
                                 SettingToggleRow(
                                     title = "Tap to Left-Click",
                                     desc = "Single finger tap acts as Left Click",
@@ -489,9 +520,8 @@ fun SettingsDialog(
                                     }
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Two-finger right click
                                 SettingToggleRow(
                                     title = "Two-Finger Right Click",
                                     desc = "Tapping with two fingers triggers Right Click",
@@ -502,9 +532,8 @@ fun SettingsDialog(
                                     }
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Haptic Feedback
                                 SettingToggleRow(
                                     title = "Haptic Vibration Feedback",
                                     desc = "Vibrate on trackpad clicks and keystrokes",
@@ -515,22 +544,20 @@ fun SettingsDialog(
                                     }
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Auto Clipboard Sync
                                 SettingToggleRow(
-                                    title = "Auto Clipboard Sync",
-                                    desc = "Automatically sync copied text to PC",
+                                    title = "Phone = PC Clipboard",
+                                    desc = "Automatically mirror copied text between phone and PC",
                                     checked = autoClip,
                                     onCheckedChange = {
                                         autoClip = it
-                                        viewModel.prefs.autoClipboardSync = it
+                                        viewModel.setAutoClipboardSync(it)
                                     }
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Auto-Open Keyboard on PC Text Field
                                 SettingToggleRow(
                                     title = "Auto-Open Keyboard on PC Text Fields",
                                     desc = "Automatically pop up phone keyboard when clicking an input box or text cursor on Windows",
@@ -541,9 +568,8 @@ fun SettingsDialog(
                                     }
                                 )
 
-                                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Auto-Open Keyboard on Screen Tap
                                 SettingToggleRow(
                                     title = "Auto-Open Keyboard on Screen Mirror Tap",
                                     desc = "Summon soft keyboard immediately whenever you tap on the mirrored PC desktop",
@@ -558,10 +584,10 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Reset to defaults button
                         OutlinedButton(
                             onClick = {
                                 viewModel.prefs.resetToDefaults()
+                                viewModel.setThemeMode(ThemeMode.DARK)
                                 mouseSens = viewModel.prefs.mouseSensitivity
                                 scrollSens = viewModel.prefs.scrollSensitivity
                                 invertScroll = viewModel.prefs.invertScroll
@@ -573,8 +599,12 @@ fun SettingsDialog(
                                 autoOpenKeyboardClick = viewModel.prefs.autoOpenKeyboardOnClick
                                 Toast.makeText(context, "Settings reset to defaults", Toast.LENGTH_SHORT).show()
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -582,12 +612,9 @@ fun SettingsDialog(
                         }
 
                     } else {
-                        // ==========================================
-                        // TAB 2: TROUBLESHOOTING & COMMON QUESTIONS
-                        // ==========================================
                         Text(
                             text = "FREQUENTLY ASKED QUESTIONS & TROUBLESHOOTING",
-                            color = CyanPrimary,
+                            color = colors.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
@@ -595,15 +622,14 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // FAQ 0: Auto Keyboard on PC Fields
                         FaqAccordion(
                             title = "How does auto-keyboard typing work on PC?",
                             isExpanded = showFaqKeyboard,
                             onToggle = { showFaqKeyboard = !showFaqKeyboard }
                         ) {
                             Text(
-                                text = "DeskLink coordinates Windows text fields with your phone:\n\n1. Windows Caret Detection: When you click into a search bar, browser URL box, or document on Windows, the companion server detects the active text cursor (I-Beam caret) and signals your phone.\n2. Automatic Keyboard Popup: Your phone's keyboard springs up instantly with a live typing bar.\n3. Direct Realtime Typing: As you type (or use Voice Dictation), every character, Backspace, Tab, and Enter is streamed directly into the PC field!\n4. You can also tap the 'Type' button on the Trackpad or Screen Mirror anytime.",
-                                color = TextSecondary,
+                                text = "DeskLink coordinates Windows text fields with your phone:\n\n1. Windows Caret & I-Beam Detection: When you click into a search bar, browser URL box, or document on Windows, the companion server detects the text cursor and signals your phone.\n2. Automatic Keyboard Popup: Your phone's default keyboard opens directly over the Trackpad or Screen page with a slim special keys strip.\n3. Direct Realtime Typing: Every character, swipe word, Backspace, Tab, and Enter types straight into the PC field!",
+                                color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
                             )
@@ -611,15 +637,14 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // FAQ 1: Can't find PC?
                         FaqAccordion(
                             title = "App cannot detect PC automatically?",
                             isExpanded = showFaqIp,
                             onToggle = { showFaqIp = !showFaqIp }
                         ) {
                             Text(
-                                text = "Some Wi-Fi routers disable UDP broadcasts ('AP Isolation' or 'Client Isolation'). You can connect directly:\n\n1. Look at your PC terminal window where 'desklink_server.py' is running; it displays your PC's IP address (e.g. 192.168.1.150).\n2. On the 'Connect' tab in the app, type that IP into the Direct IP Connection field and tap 'Connect to PC'.",
-                                color = TextSecondary,
+                                text = "Some Wi-Fi routers disable UDP broadcasts ('AP Isolation' or 'Client Isolation'). You can connect directly:\n\n1. Look at your PC terminal window where 'desklink_server.py' is running; it displays your PC's IP address (e.g. 192.168.1.150).\n2. On the 'Connect' tab in the app, type that IP into the Direct IP Connection field and tap 'Connect PC'.",
+                                color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
                             )
@@ -627,7 +652,6 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // FAQ 2: Firewall
                         FaqAccordion(
                             title = "Windows Defender Firewall blocking connection?",
                             isExpanded = showFaqFirewall,
@@ -635,7 +659,7 @@ fun SettingsDialog(
                         ) {
                             Text(
                                 text = "To unblock:\n1. Open Windows Search -> type 'Allow an app through Windows Firewall'.\n2. Click 'Change settings'.\n3. Find 'Python' in the list and ensure both 'Private' and 'Public' checkboxes are checked.\n4. Click OK and restart the python server.",
-                                color = TextSecondary,
+                                color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
                             )
@@ -643,7 +667,6 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // FAQ 3: Mobile Hotspot for Lowest Ping
                         FaqAccordion(
                             title = "How to get ultra-low latency (<5ms)?",
                             isExpanded = showFaqHotspot,
@@ -651,7 +674,7 @@ fun SettingsDialog(
                         ) {
                             Text(
                                 text = "For gaming-grade response without Wi-Fi jitter:\n\n1. On Windows 10/11, search for 'Mobile Hotspot' in Settings and turn it ON.\n2. On your phone, connect to your laptop's hotspot network.\n3. The app will connect directly peer-to-peer with zero router lag!",
-                                color = TextSecondary,
+                                color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
                             )
@@ -659,23 +682,23 @@ fun SettingsDialog(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // About info
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = SlateCard),
+                            colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
                                     text = "DeskLink Remote Console v1.0",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "100% Secure & Private local WebSocket connection. No third-party accounts, cloud relays, or data collection.",
-                                    color = TextSecondary,
+                                    color = colors.textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
@@ -683,18 +706,55 @@ fun SettingsDialog(
                     }
                 }
 
-                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 12.dp))
+                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 12.dp))
 
-                // Bottom Action Button
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
                     Text("Done", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThemeOptionChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = DeskLinkTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (isSelected) colors.primary else Color.Transparent,
+        modifier = modifier.height(48.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (isSelected) colors.onPrimary else colors.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                color = if (isSelected) colors.onPrimary else colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            )
         }
     }
 }
@@ -706,16 +766,17 @@ private fun SettingTabChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        color = if (isSelected) CyanPrimary else Color.Transparent,
-        modifier = modifier.height(34.dp)
+        color = if (isSelected) colors.primary else Color.Transparent,
+        modifier = modifier.height(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = title,
-                color = if (isSelected) SlateBackground else TextSecondary,
+                color = if (isSelected) colors.onPrimary else colors.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             )
@@ -731,9 +792,11 @@ private fun StepCard(
     badge: String? = null,
     extraContent: (@Composable () -> Unit)? = null
 ) {
+    val colors = DeskLinkTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = SlateCard),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -745,12 +808,12 @@ private fun StepCard(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(CyanPrimary),
+                        .background(colors.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = stepNumber,
-                        color = SlateBackground,
+                        color = colors.onPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp
                     )
@@ -758,7 +821,7 @@ private fun StepCard(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = title,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
@@ -766,11 +829,11 @@ private fun StepCard(
                 if (badge != null) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = CyanContainer
+                        color = colors.primaryContainer
                     ) {
                         Text(
                             text = badge,
-                            color = CyanPrimary,
+                            color = colors.primary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -783,7 +846,7 @@ private fun StepCard(
 
             Text(
                 text = desc,
-                color = TextSecondary,
+                color = colors.textSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp
             )
@@ -803,23 +866,25 @@ private fun SettingToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = desc, color = TextSecondary, fontSize = 11.sp)
+            Text(text = title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = desc, color = colors.textSecondary, fontSize = 11.sp)
         }
+        Spacer(modifier = Modifier.width(10.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = SlateBackground,
-                checkedTrackColor = CyanPrimary,
-                uncheckedThumbColor = TextSecondary,
-                uncheckedTrackColor = SlateBackground
+                checkedThumbColor = colors.onPrimary,
+                checkedTrackColor = colors.primary,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.background
             )
         )
     }
@@ -832,9 +897,11 @@ private fun FaqAccordion(
     onToggle: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = SlateCard),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -847,7 +914,7 @@ private fun FaqAccordion(
             ) {
                 Text(
                     text = title,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -855,14 +922,14 @@ private fun FaqAccordion(
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = CyanPrimary,
+                    tint = colors.primary,
                     modifier = Modifier.size(20.dp)
                 )
             }
 
             if (isExpanded) {
                 Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = SlateBorder)
+                HorizontalDivider(color = colors.border)
                 Spacer(modifier = Modifier.height(8.dp))
                 content()
             }
@@ -875,6 +942,7 @@ private fun GestureItemRow(
     gesture: String,
     action: String
 ) {
+    val colors = DeskLinkTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -884,11 +952,11 @@ private fun GestureItemRow(
     ) {
         Surface(
             shape = RoundedCornerShape(6.dp),
-            color = SlateSurface
+            color = colors.surface
         ) {
             Text(
                 text = gesture,
-                color = CyanPrimary,
+                color = colors.primary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -897,7 +965,7 @@ private fun GestureItemRow(
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = action,
-            color = TextSecondary,
+            color = colors.textSecondary,
             fontSize = 11.sp,
             modifier = Modifier.weight(1f)
         )

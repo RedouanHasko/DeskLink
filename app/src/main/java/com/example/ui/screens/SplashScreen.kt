@@ -48,19 +48,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.CyanContainer
-import com.example.ui.theme.CyanPrimary
-import com.example.ui.theme.SlateBackground
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.DeskLinkTheme
 import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
     onAnimationFinished: () -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     val scale = remember { Animatable(0.4f) }
     val alpha = remember { Animatable(0f) }
     val textAlpha = remember { Animatable(0f) }
@@ -100,7 +95,7 @@ fun SplashScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SlateBackground)
+            .background(colors.background)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -117,14 +112,14 @@ fun SplashScreen(
 
             // Outer ring
             drawCircle(
-                color = Color(0xFF00E5FF).copy(alpha = (0.25f * (1f - (r / 300f).coerceIn(0f, 1f)))),
+                color = colors.primary.copy(alpha = (0.25f * (1f - (r / 300f).coerceIn(0f, 1f)))),
                 radius = r * 1.3f,
                 center = centerOffset,
                 style = Stroke(width = 2.dp.toPx())
             )
             // Mid ring
             drawCircle(
-                color = Color(0xFF00E5FF).copy(alpha = (0.35f * (1f - (r / 250f).coerceIn(0f, 1f)))),
+                color = colors.primary.copy(alpha = (0.35f * (1f - (r / 250f).coerceIn(0f, 1f)))),
                 radius = r * 0.9f,
                 center = centerOffset,
                 style = Stroke(width = 1.5.dp.toPx())
@@ -151,7 +146,7 @@ fun SplashScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    CyanPrimary.copy(alpha = pulseGlow),
+                                    colors.primary.copy(alpha = pulseGlow),
                                     Color.Transparent
                                 )
                             )
@@ -161,8 +156,8 @@ fun SplashScreen(
                 // Logo Emblem
                 Surface(
                     shape = RoundedCornerShape(32.dp),
-                    color = SlateCard,
-                    border = androidx.compose.foundation.BorderStroke(2.dp, CyanPrimary),
+                    color = colors.card,
+                    border = androidx.compose.foundation.BorderStroke(2.dp, colors.primary),
                     shadowElevation = 16.dp,
                     modifier = Modifier.size(110.dp)
                 ) {
@@ -185,7 +180,7 @@ fun SplashScreen(
             ) {
                 Text(
                     text = "DeskLink",
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 2.sp
@@ -195,7 +190,7 @@ fun SplashScreen(
 
                 Text(
                     text = "PC REMOTE CONSOLE",
-                    color = CyanPrimary,
+                    color = colors.primary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp
@@ -210,29 +205,29 @@ fun SplashScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = SlateCard,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder)
+                        color = colors.card,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
                     ) {
                         Text(
-                            text = "🛜 Wi-Fi & Hotspot",
-                            color = TextSecondary,
+                            text = "Wi-Fi & Hotspot",
+                            color = colors.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = CyanContainer,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f))
+                        color = colors.primaryContainer,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
                     ) {
                         Text(
-                            text = "ᛒ Bluetooth SPP",
-                            color = CyanPrimary,
+                            text = "Bluetooth SPP",
+                            color = colors.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }

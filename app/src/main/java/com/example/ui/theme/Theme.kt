@@ -1,12 +1,14 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -17,7 +19,7 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = SlateBackground,
     primaryContainer = CyanContainer,
     onPrimaryContainer = OnCyanContainer,
-    secondary = CyanPrimaryDark,
+    secondary = Color(0xFF00B8D4),
     onSecondary = SlateBackground,
     background = SlateBackground,
     onBackground = TextPrimary,
@@ -31,11 +33,11 @@ private val DarkColorScheme = darkColorScheme(
 
 private val LightColorScheme = lightColorScheme(
     primary = CyanPrimaryDark,
-    onPrimary = LightSurface,
-    primaryContainer = Color(0xFFC7F4FF),
-    onPrimaryContainer = Color(0xFF00363D),
+    onPrimary = Color.White,
+    primaryContainer = LightCyanContainer,
+    onPrimaryContainer = LightOnCyanContainer,
     secondary = Color(0xFF0284C7),
-    onSecondary = LightSurface,
+    onSecondary = Color.White,
     background = LightBackground,
     onBackground = LightTextPrimary,
     surface = LightSurface,
@@ -43,31 +45,44 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightTextSecondary,
     outline = LightBorder,
-    error = TechRed
+    error = LightRed
 )
+
+val LocalDeskLinkColors = staticCompositionLocalOf { DarkDeskLinkColors }
+
+object DeskLinkTheme {
+    val colors: DeskLinkColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalDeskLinkColors.current
+}
 
 @Composable
 fun DeskLinkTheme(
-    darkTheme: Boolean = true, // Default to sleek dark OLED mode for remote trackpad
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val deskLinkColors = if (darkTheme) DarkDeskLinkColors else LightDeskLinkColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 window.statusBarColor = colorScheme.background.toArgb()
-                window.navigationBarColor = colorScheme.background.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
-                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
+                window.navigationBarColor = colorScheme.surface.toArgb()
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalDeskLinkColors provides deskLinkColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

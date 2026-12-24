@@ -39,12 +39,22 @@ except ImportError:
 is_windows = platform.system() == "Windows"
 if is_windows:
     import ctypes
+    from ctypes import wintypes
+    # Ensure screenshot capture, GetCursorInfo, and SetCursorPos all share physical pixels on scaled laptops
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
     user32 = ctypes.windll.user32
 
     VK_MAP = {
         "enter": 0x0D, "return": 0x0D, "backspace": 0x08, "tab": 0x09, "space": 0x20,
         "esc": 0x1B, "escape": 0x1B, "shift": 0x10, "ctrl": 0x11, "alt": 0x12,
         "win": 0x5B, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
+        "delete": 0x2E, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22,
         "volumeup": 0xAF, "volumedown": 0xAE, "volumemute": 0xAD, "playpause": 0xB3,
         "nexttrack": 0xB0, "prevtrack": 0xB1,
         "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73, "f5": 0x74, "f6": 0x75,
@@ -152,12 +162,64 @@ def get_local_ips():
 active_streaming_clients = set()
 connected_clients = set()
 
-def is_caret_active_windows():
+_CURSOR_SHAPE_HANDLES = {}
+if is_windows:
+    class _CURSORINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("hCursor", wintypes.HANDLE),
+            ("ptScreenPos", wintypes.POINT)
+        ]
+
+    try:
+        user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+        user32.LoadCursorW.restype = wintypes.HANDLE
+        user32.GetCursorInfo.argtypes = [ctypes.POINTER(_CURSORINFO)]
+        user32.GetCursorInfo.restype = wintypes.BOOL
+        for _id, _name in [
+            (32512, "arrow"),
+            (32513, "ibeam"),
+            (32514, "wait"),
+            (32515, "cross"),
+            (32642, "size_nwse"),
+            (32643, "size_nesw"),
+            (32644, "size_we"),
+            (32645, "size_ns"),
+            (32646, "size_all"),
+            (32648, "no"),
+            (32649, "hand"),
+            (32650, "appstarting"),
+        ]:
+            _h = user32.LoadCursorW(None, ctypes.c_void_p(_id))
+            if _h:
+                _CURSOR_SHAPE_HANDLES[_h] = _name
+    except Exception:
+        pass
+
+def get_cursor_state_windows():
+    if not is_windows:
+        return None
+    try:
+        ci = _CURSORINFO()
+        ci.cbSize = ctypes.sizeof(_CURSORINFO)
+        if not user32.GetCursorInfo(ctypes.byref(ci)):
+            return None
+        sw, sh = get_screen_size()
+        sw = max(1, sw)
+        sh = max(1, sh)
+        nx = max(0.0, min(1.0, ci.ptScreenPos.x / float(sw)))
+        ny = max(0.0, min(1.0, ci.ptScreenPos.y / float(sh)))
+        visible = bool(ci.flags & 1)
+        shape = _CURSOR_SHAPE_HANDLES.get(ci.hCursor, "arrow")
+        return {"x": round(nx, 4), "y": round(ny, 4), "shape": shape, "visible": visible}
+    except Exception:
+        return None
+
+def is_caret_active_windows(include_ibeam=False):
     if platform.system() != "Windows":
         return False
     try:
-        import ctypes
-        from ctypes import wintypes
         class GUITHREADINFO(ctypes.Structure):
             _fields_ = [
                 ("cbSize", wintypes.DWORD),
@@ -170,19 +232,80 @@ def is_caret_active_windows():
                 ("hwndCaret", wintypes.HWND),
                 ("rcCaret", wintypes.RECT)
             ]
+
         gui = GUITHREADINFO()
         gui.cbSize = ctypes.sizeof(GUITHREADINFO)
-        if ctypes.windll.user32.GetGUIThreadInfo(0, ctypes.byref(gui)):
-            return bool(gui.hwndCaret != 0 or (gui.flags & 1) != 0)
+        if user32.GetGUIThreadInfo(0, ctypes.byref(gui)):
+            if bool(gui.hwndCaret) or bool(gui.flags & 1):
+                return True
+
+        if include_ibeam:
+            st = get_cursor_state_windows()
+            if st and st.get("visible") and st.get("shape") == "ibeam":
+                return True
     except Exception:
         pass
     return False
+
+async def send_cursor_state(websocket):
+    st = get_cursor_state_windows()
+    if st:
+        try:
+            await websocket.send(json.dumps({
+                "type": "cursor_state",
+                "x": st["x"],
+                "y": st["y"],
+                "shape": st["shape"],
+                "visible": st["visible"]
+            }))
+        except Exception:
+            pass
+
+async def monitor_cursor_state():
+    last_sent = None
+    last_heartbeat = 0.0
+    while True:
+        try:
+            if connected_clients:
+                st = get_cursor_state_windows()
+                now = time.time()
+                if st and (st != last_sent or (now - last_heartbeat) > 1.0):
+                    last_sent = st
+                    last_heartbeat = now
+                    payload = json.dumps({
+                        "type": "cursor_state",
+                        "x": st["x"],
+                        "y": st["y"],
+                        "shape": st["shape"],
+                        "visible": st["visible"]
+                    })
+                    for ws in list(connected_clients):
+                        try:
+                            await ws.send(payload)
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+        await asyncio.sleep(0.025 if active_streaming_clients else 0.12)
+
+async def notify_focus_after_click(websocket, was_ibeam=False):
+    try:
+        await asyncio.sleep(0.08)
+        is_text = was_ibeam or is_caret_active_windows(include_ibeam=True)
+        await websocket.send(json.dumps({
+            "type": "input_focus",
+            "is_text_field": is_text,
+            "from_click": True
+        }))
+        await send_cursor_state(websocket)
+    except Exception:
+        pass
 
 async def monitor_caret_focus():
     last_state = False
     while True:
         try:
-            curr_state = is_caret_active_windows()
+            curr_state = is_caret_active_windows(include_ibeam=False)
             if curr_state != last_state:
                 last_state = curr_state
                 if connected_clients:
@@ -198,6 +321,35 @@ async def monitor_caret_focus():
         except Exception:
             pass
         await asyncio.sleep(0.2)
+
+last_pc_clipboard = ""
+
+async def monitor_clipboard_pc():
+    global last_pc_clipboard
+    if not pyperclip:
+        return
+    try:
+        last_pc_clipboard = pyperclip.paste() or ""
+    except Exception:
+        last_pc_clipboard = ""
+    while True:
+        try:
+            if connected_clients:
+                current = pyperclip.paste() or ""
+                if current and current != last_pc_clipboard:
+                    last_pc_clipboard = current
+                    payload = json.dumps({
+                        "type": "clipboard_update",
+                        "text": current
+                    })
+                    for ws in list(connected_clients):
+                        try:
+                            await ws.send(payload)
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+        await asyncio.sleep(0.7)
 
 def handle_command_dict(msg):
     mtype = msg.get("type")
@@ -300,12 +452,15 @@ def handle_command_dict(msg):
                 win_key(k, False)
 
     elif mtype == "clipboard_set":
+        global last_pc_clipboard
         text = msg.get("text", "")
+        last_pc_clipboard = text
         if pyperclip:
             pyperclip.copy(text)
         else:
             if platform.system() == "Windows":
-                os.system(f"powershell Set-Clipboard -Value \"{text}\"")
+                import subprocess
+                subprocess.run(["clip"], input=text.encode("utf-16le"), check=False)
 
     elif mtype == "system_power":
         action = msg.get("action")
@@ -440,7 +595,8 @@ async def handle_client(websocket):
             elif mtype == "check_focus":
                 await websocket.send(json.dumps({
                     "type": "input_focus",
-                    "is_text_field": is_caret_active_windows()
+                    "is_text_field": is_caret_active_windows(include_ibeam=True),
+                    "from_click": True
                 }))
             elif mtype == "screen_request":
                 if websocket not in active_streaming_clients:
@@ -454,7 +610,18 @@ async def handle_client(websocket):
                     "timestamp": msg.get("timestamp", 0)
                 }))
             else:
+                was_ibeam = False
+                is_left_click = (
+                    mtype == "mouse_click"
+                    and msg.get("button", "left") == "left"
+                    and msg.get("action", "click") in ("click", "double")
+                )
+                if is_left_click:
+                    st_before = get_cursor_state_windows()
+                    was_ibeam = bool(st_before and st_before.get("visible") and st_before.get("shape") == "ibeam")
                 handle_command_dict(msg)
+                if is_left_click:
+                    asyncio.create_task(notify_focus_after_click(websocket, was_ibeam=was_ibeam))
 
     except websockets.exceptions.ConnectionClosed:
         pass
@@ -474,6 +641,8 @@ async def main():
 
     async with websockets.serve(handle_client, HOST, WS_PORT, max_size=10_000_000):
         asyncio.create_task(monitor_caret_focus())
+        asyncio.create_task(monitor_cursor_state())
+        asyncio.create_task(monitor_clipboard_pc())
         await asyncio.Future()
 
 if __name__ == "__main__":

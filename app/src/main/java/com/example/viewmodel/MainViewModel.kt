@@ -13,15 +13,18 @@ import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.PreferencesManager
+import com.example.data.ThemeMode
 import com.example.model.ConnectionState
 import com.example.model.DiscoveredPc
 import com.example.model.SavedDevice
 import com.example.network.AudioStreamer
 import com.example.network.BluetoothRemoteManager
 import com.example.network.LanDiscovery
+import com.example.network.PcCursorState
 import com.example.network.RemoteClient
 import com.example.network.VoiceDictationManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,10 +36,7 @@ import java.util.UUID
 
 enum class AppTab(val title: String) {
     TRACKPAD("Trackpad"),
-    KEYBOARD("Keyboard"),
     SCREEN("Screen"),
-    VOICE_MIC("Voice & Mic"),
-    CLIPBOARD("Clipboard"),
     CONNECT("Connect")
 }
 
@@ -55,6 +55,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Splash start animation visibility
     val showSplashScreen = MutableStateFlow(true)
+
+    // App theme mode (System / Light / Dark)
+    private val _themeMode = MutableStateFlow(prefs.themeMode)
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.themeMode = mode
+        _themeMode.value = mode
+        triggerHaptic(15)
+    }
+
+    fun toggleLightDark(currentlyDark: Boolean) {
+        setThemeMode(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
+    }
 
     // Active Transport Mode: Wi-Fi vs Bluetooth
     val transportMode = MutableStateFlow(TransportMode.WIFI)
@@ -105,6 +119,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showSettingsDialog = MutableStateFlow(false)
     val showSettingsDialog: StateFlow<Boolean> = _showSettingsDialog.asStateFlow()
 
+    private val _showClipboardSheet = MutableStateFlow(false)
+    val showClipboardSheet: StateFlow<Boolean> = _showClipboardSheet.asStateFlow()
+
+    private val _autoClipboardSyncEnabled = MutableStateFlow(prefs.autoClipboardSync)
+    val autoClipboardSyncEnabled: StateFlow<Boolean> = _autoClipboardSyncEnabled.asStateFlow()
+
+    private val _sharedClipboardText = MutableStateFlow("")
+    val sharedClipboardText: StateFlow<String> = _sharedClipboardText.asStateFlow()
+
+    private val _clipboardSyncStatus = MutableStateFlow("Auto-mirror active")
+    val clipboardSyncStatus: StateFlow<String> = _clipboardSyncStatus.asStateFlow()
+
+    // Loop prevention for bidirectional clipboard mirroring
+    private var lastSyncedClipboard: String = ""
+    private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (_autoClipboardSyncEnabled.value) {
+            onPhoneClipboardChanged()
+        }
+    }
+
     // Screen Mirror Fullscreen State
     private val _isMirrorFullScreen = MutableStateFlow(false)
     val isMirrorFullScreen: StateFlow<Boolean> = _isMirrorFullScreen.asStateFlow()
@@ -113,7 +148,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showFloatingKeyboard = MutableStateFlow(false)
     val showFloatingKeyboard: StateFlow<Boolean> = _showFloatingKeyboard.asStateFlow()
 
+    private val _keyboardSummonTick = MutableStateFlow(0)
+    val keyboardSummonTick: StateFlow<Int> = _keyboardSummonTick.asStateFlow()
+
     val isPcTextFieldActive: StateFlow<Boolean> = client.isTextFieldFocused
+    val pcCursorState: StateFlow<PcCursorState> = client.pcCursorState
 
     // Unified Connection State combining Wi-Fi and Bluetooth
     val effectiveConnectionState: StateFlow<ConnectionState> = combine(
@@ -159,25 +198,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Collect clipboard updates from PC
+        // Collect clipboard updates from PC and mirror directly into Phone clipboard
         viewModelScope.launch {
             client.clipboardUpdates.collect { text ->
-                if (text.isNotBlank()) {
+                if (text.isNotBlank() && text != lastSyncedClipboard) {
                     _pcClipboardText.value = text
+                    _sharedClipboardText.value = text
                     addToClipboardHistory(text)
+                    if (_autoClipboardSyncEnabled.value) {
+                        lastSyncedClipboard = text
+                        writeToAndroidClipboard(text)
+                        _clipboardSyncStatus.value = "Mirrored from PC"
+                    }
                 }
             }
         }
 
-        // Collect PC text field focus events to auto-open keyboard
+        // Collect PC text field focus events (including re-clicks) to auto-open keyboard
         viewModelScope.launch {
-            client.isTextFieldFocused.collect { isFocused ->
+            client.inputFocusEvents.collect { isFocused ->
                 if (isFocused && prefs.autoOpenKeyboardOnTextField) {
                     _showFloatingKeyboard.value = true
-                    triggerHaptic(30)
+                    _keyboardSummonTick.value++
+                    triggerHaptic(25)
                 }
             }
         }
+
+        // Register real-time phone clipboard observer
+        try {
+            clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
+        } catch (_: Exception) {}
 
         // Initial scan for PCs on local network
         lanDiscovery.startScan()
@@ -186,12 +237,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFloatingKeyboard() {
         triggerHaptic(20)
-        _showFloatingKeyboard.value = !_showFloatingKeyboard.value
+        val open = !_showFloatingKeyboard.value
+        _showFloatingKeyboard.value = open
+        if (open) {
+            _keyboardSummonTick.value++
+        }
     }
 
     fun openFloatingKeyboard() {
         triggerHaptic(20)
         _showFloatingKeyboard.value = true
+        _keyboardSummonTick.value++
     }
 
     fun closeFloatingKeyboard() {
@@ -206,12 +262,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendDirectChar(text: String) {
         if (text.isNotEmpty()) {
-            triggerHaptic(12)
+            triggerHaptic(10)
             if (transportMode.value == TransportMode.BLUETOOTH) {
                 bluetoothManager.sendTypeText(text)
             } else {
                 client.sendTypeText(text)
             }
+        }
+    }
+
+    /**
+     * Common-prefix diff engine for real-time phone keyboard typing.
+     * Cleanly handles single keystrokes, backspace, autocorrect word replacements,
+     * and swipe-typing suggestions.
+     */
+    fun sendRealtimeTypingDiff(oldText: String, newText: String) {
+        if (oldText == newText) return
+        val minLen = minOf(oldText.length, newText.length)
+        var commonPrefix = 0
+        while (commonPrefix < minLen && oldText[commonPrefix] == newText[commonPrefix]) {
+            commonPrefix++
+        }
+        val deleteCount = oldText.length - commonPrefix
+        val addedText = newText.substring(commonPrefix)
+
+        if (deleteCount > 0) {
+            repeat(deleteCount) {
+                sendKeyPress("backspace")
+            }
+        }
+        if (addedText.isNotEmpty()) {
+            sendDirectChar(addedText)
+        }
+    }
+
+    fun setShowClipboardSheet(show: Boolean) {
+        _showClipboardSheet.value = show
+        if (show) {
+            refreshPhoneClipboard()
+            if (_autoClipboardSyncEnabled.value) {
+                requestPcClipboard()
+            }
+        }
+    }
+
+    fun setAutoClipboardSync(enabled: Boolean) {
+        prefs.autoClipboardSync = enabled
+        _autoClipboardSyncEnabled.value = enabled
+        _clipboardSyncStatus.value = if (enabled) "Auto-mirror active" else "Manual sync only"
+        if (enabled) {
+            onPhoneClipboardChanged()
         }
     }
 
@@ -317,12 +417,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun scheduleInputFocusCheck() {
+        if (transportMode.value != TransportMode.BLUETOOTH && prefs.autoOpenKeyboardOnTextField) {
+            viewModelScope.launch {
+                delay(120)
+                client.checkInputFocus()
+            }
+        }
+    }
+
     fun onLeftClick() {
         triggerHaptic(25)
         if (transportMode.value == TransportMode.BLUETOOTH) {
             bluetoothManager.sendMouseClick("left", "click")
         } else {
             client.sendMouseClick("left", "click")
+            scheduleInputFocusCheck()
         }
     }
 
@@ -499,13 +609,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Clipboard Sync ---
+    // --- Unified Phone = PC Clipboard Sync ---
+
+    private fun onPhoneClipboardChanged() {
+        try {
+            val clip = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            if (clip.isNotBlank() && clip != lastSyncedClipboard) {
+                lastSyncedClipboard = clip
+                _phoneClipboardText.value = clip
+                _sharedClipboardText.value = clip
+                addToClipboardHistory(clip)
+                if (effectiveConnectionState.value is ConnectionState.Connected ||
+                    effectiveConnectionState.value is ConnectionState.DemoMode
+                ) {
+                    pushTextToPcClipboard(clip)
+                    _clipboardSyncStatus.value = "Mirrored to PC"
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun pushTextToPcClipboard(text: String) {
+        if (transportMode.value == TransportMode.BLUETOOTH) {
+            bluetoothManager.sendClipboardSet(text)
+        } else {
+            client.sendClipboardSet(text)
+        }
+    }
+
+    private fun writeToAndroidClipboard(text: String) {
+        try {
+            val clip = ClipData.newPlainText("DeskLink", text)
+            clipboardManager?.setPrimaryClip(clip)
+            _phoneClipboardText.value = text
+        } catch (_: Exception) {}
+    }
 
     fun refreshPhoneClipboard() {
         try {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-            _phoneClipboardText.value = clip
+            val clip = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            if (clip.isNotBlank()) {
+                _phoneClipboardText.value = clip
+                if (_sharedClipboardText.value.isBlank()) {
+                    _sharedClipboardText.value = clip
+                }
+                if (_autoClipboardSyncEnabled.value && clip != lastSyncedClipboard &&
+                    (effectiveConnectionState.value is ConnectionState.Connected ||
+                        effectiveConnectionState.value is ConnectionState.DemoMode)
+                ) {
+                    lastSyncedClipboard = clip
+                    pushTextToPcClipboard(clip)
+                    addToClipboardHistory(clip)
+                    _clipboardSyncStatus.value = "Mirrored to PC"
+                }
+            }
         } catch (_: Exception) {}
     }
 
@@ -514,13 +671,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val text = _phoneClipboardText.value
         if (text.isNotBlank()) {
             triggerHaptic(30)
-            if (transportMode.value == TransportMode.BLUETOOTH) {
-                bluetoothManager.sendClipboardSet(text)
-            } else {
-                client.sendClipboardSet(text)
-            }
+            lastSyncedClipboard = text
+            _sharedClipboardText.value = text
+            pushTextToPcClipboard(text)
             addToClipboardHistory(text)
+            _clipboardSyncStatus.value = "Mirrored to PC"
         }
+    }
+
+    fun pastePhoneClipboardOnPc() {
+        sendPhoneClipboardToPc()
+        if (_phoneClipboardText.value.isNotBlank()) {
+            sendHotkey(listOf("ctrl", "v"))
+            _clipboardSyncStatus.value = "Pasted on PC"
+        }
+    }
+
+    fun syncSnippetToBoth(text: String) {
+        if (text.isBlank()) return
+        triggerHaptic(25)
+        lastSyncedClipboard = text
+        _sharedClipboardText.value = text
+        _pcClipboardText.value = text
+        writeToAndroidClipboard(text)
+        pushTextToPcClipboard(text)
+        addToClipboardHistory(text)
+        _clipboardSyncStatus.value = "Synced Phone & PC"
     }
 
     fun requestPcClipboard() {
@@ -533,20 +709,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun copyPcClipboardToPhone(text: String) {
-        try {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip = ClipData.newPlainText("DeskLink", text)
-            cm?.setPrimaryClip(clip)
-            _phoneClipboardText.value = text
-            triggerHaptic(30)
-        } catch (_: Exception) {}
+        lastSyncedClipboard = text
+        _sharedClipboardText.value = text
+        writeToAndroidClipboard(text)
+        triggerHaptic(30)
+        _clipboardSyncStatus.value = "Copied to Phone"
+    }
+
+    fun clearClipboardHistory() {
+        _clipboardHistory.value = emptyList()
     }
 
     private fun addToClipboardHistory(item: String) {
         val cur = _clipboardHistory.value.toMutableList()
         cur.remove(item)
         cur.add(0, item)
-        _clipboardHistory.value = cur.take(15)
+        _clipboardHistory.value = cur.take(12)
     }
 
     fun triggerHaptic(durationMs: Long = 20) {
@@ -568,6 +746,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        try {
+            clipboardManager?.removePrimaryClipChangedListener(clipChangedListener)
+        } catch (_: Exception) {}
         client.disconnect()
         bluetoothManager.disconnect()
         lanDiscovery.stopScan()

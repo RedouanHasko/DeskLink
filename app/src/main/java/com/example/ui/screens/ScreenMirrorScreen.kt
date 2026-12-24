@@ -82,15 +82,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ConnectionState
 import com.example.ui.components.FloatingTypingBar
-import com.example.ui.theme.CyanContainer
-import com.example.ui.theme.CyanPrimary
-import com.example.ui.theme.SlateBackground
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.SlateSurface
-import com.example.ui.theme.TechGreen
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.components.PcCursorOverlay
+import com.example.ui.theme.DeskLinkTheme
 import com.example.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -106,12 +99,15 @@ fun ScreenMirrorScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val colors = DeskLinkTheme.colors
     val bitmap by viewModel.currentScreenBitmap.collectAsState()
     val isStreaming by viewModel.isScreenStreamingActive.collectAsState()
     val connectionState by viewModel.effectiveConnectionState.collectAsState()
     val latencyMs by viewModel.client.latencyMs.collectAsState()
     val isFullScreen by viewModel.isMirrorFullScreen.collectAsState()
     val isTextFieldFocused by viewModel.isPcTextFieldActive.collectAsState()
+    val isFloatingKeyboardOpen by viewModel.showFloatingKeyboard.collectAsState()
+    val pcCursor by viewModel.pcCursorState.collectAsState()
 
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
@@ -122,9 +118,15 @@ fun ScreenMirrorScreen(
     var showOverlayControls by remember { mutableStateOf(true) }
     var showFullscreenHint by remember { mutableStateOf(false) }
 
-    // Pointer visualization on touch
-    var touchPointerPos by remember { mutableStateOf<Offset?>(null) }
-    var isDraggingPointer by remember { mutableStateOf(false) }
+    // Visual click pulse on the live PC cursor
+    var showCursorClickPulse by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showCursorClickPulse) {
+        if (showCursorClickPulse) {
+            delay(260)
+            showCursorClickPulse = false
+        }
+    }
 
     // Handle Back Button in Full Screen: cleanly exit full screen mode
     BackHandler(enabled = isFullScreen) {
@@ -139,15 +141,34 @@ fun ScreenMirrorScreen(
         }
     }
 
-    // Helper to calculate exact normalized PC coordinates (0.0 to 1.0)
-    // accounting for aspect ratio letterboxing / pillarboxing, zoom scale, and pan offset
+    // Compute rendered image frame inside container (ContentScale.Fit)
+    fun computeImageFrame(): List<Float> {
+        val containerW = imageContainerSize.width.toFloat()
+        val containerH = imageContainerSize.height.toFloat()
+        val bmp = bitmap
+        return if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+            val aspectBmp = bmp.width.toFloat() / bmp.height.toFloat()
+            val aspectContainer = containerW / containerH
+            if (aspectContainer > aspectBmp) {
+                val rH = containerH
+                val rW = containerH * aspectBmp
+                listOf(rW, rH, (containerW - rW) / 2f, 0f)
+            } else {
+                val rW = containerW
+                val rH = containerW / aspectBmp
+                listOf(rW, rH, 0f, (containerH - rH) / 2f)
+            }
+        } else {
+            listOf(containerW, containerH, 0f, 0f)
+        }
+    }
+
+    // Exact touch offset -> normalized PC coordinates (0.0 to 1.0)
     fun calculateNormalizedCoords(touchOffset: Offset): Pair<Float, Float>? {
         if (imageContainerSize.width <= 0 || imageContainerSize.height <= 0) return null
-        val bmp = bitmap
         val containerW = imageContainerSize.width.toFloat()
         val containerH = imageContainerSize.height.toFloat()
 
-        // Un-zoom and un-pan relative to container center
         val centerDx = touchOffset.x - containerW / 2f
         val centerDy = touchOffset.y - containerH / 2f
         val unzoomedDx = (centerDx - panOffset.x) / zoomScale
@@ -155,39 +176,29 @@ fun ScreenMirrorScreen(
         val localX = containerW / 2f + unzoomedDx
         val localY = containerH / 2f + unzoomedDy
 
-        // Determine rendered image frame inside container (ContentScale.Fit)
-        val (renderedW, renderedH, offsetX, offsetY) = if (bmp != null && bmp.width > 0 && bmp.height > 0) {
-            val aspectBmp = bmp.width.toFloat() / bmp.height.toFloat()
-            val aspectContainer = containerW / containerH
-            if (aspectContainer > aspectBmp) {
-                val rH = containerH
-                val rW = containerH * aspectBmp
-                val offX = (containerW - rW) / 2f
-                val offY = 0f
-                listOf(rW, rH, offX, offY)
-            } else {
-                val rW = containerW
-                val rH = containerW / aspectBmp
-                val offX = 0f
-                val offY = (containerH - rH) / 2f
-                listOf(rW, rH, offX, offY)
-            }
-        } else {
-            listOf(containerW, containerH, 0f, 0f)
-        }
-
-        val imgX = localX - offsetX
-        val imgY = localY - offsetY
-
-        val normX = (imgX / renderedW).coerceIn(0f, 1f)
-        val normY = (imgY / renderedH).coerceIn(0f, 1f)
+        val (renderedW, renderedH, offsetX, offsetY) = computeImageFrame()
+        val normX = ((localX - offsetX) / renderedW).coerceIn(0f, 1f)
+        val normY = ((localY - offsetY) / renderedH).coerceIn(0f, 1f)
         return Pair(normX, normY)
+    }
+
+    // Exact inverse: normalized PC cursor coordinates -> screen overlay offset in container
+    fun normToContainerOffset(normX: Float, normY: Float): Offset? {
+        if (imageContainerSize.width <= 0 || imageContainerSize.height <= 0) return null
+        val containerW = imageContainerSize.width.toFloat()
+        val containerH = imageContainerSize.height.toFloat()
+        val (renderedW, renderedH, offsetX, offsetY) = computeImageFrame()
+        val localX = offsetX + normX * renderedW
+        val localY = offsetY + normY * renderedH
+        val screenX = containerW / 2f + (localX - containerW / 2f) * zoomScale + panOffset.x
+        val screenY = containerH / 2f + (localY - containerH / 2f) * zoomScale + panOffset.y
+        return Offset(screenX, screenY)
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (isFullScreen) Color.Black else SlateBackground)
+            .background(if (isFullScreen) Color.Black else colors.background)
             .testTag("screen_mirror_screen")
     ) {
         Column(
@@ -204,25 +215,18 @@ fun ScreenMirrorScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Quality Selector
+                    // Compact Quality Switcher (SD / HD)
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(SlateSurface)
-                            .padding(2.dp),
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                            .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         QualityChip(
-                            label = "Speed",
-                            isSelected = selectedQuality == "Speed",
-                            onClick = {
-                                selectedQuality = "Speed"
-                                viewModel.setScreenQuality(quality = 40, scale = 0.35f)
-                            }
-                        )
-                        QualityChip(
-                            label = "Balanced",
-                            isSelected = selectedQuality == "Balanced",
+                            label = "SD",
+                            isSelected = selectedQuality == "Balanced" || selectedQuality == "Speed",
                             onClick = {
                                 selectedQuality = "Balanced"
                                 viewModel.setScreenQuality(quality = 55, scale = 0.55f)
@@ -238,90 +242,70 @@ fun ScreenMirrorScreen(
                         )
                     }
 
-                    // Mode indicator badge (Offline LAN / Bluetooth)
+                    // Clean 48dp Action Buttons
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(SlateCard)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(if (isStreaming) TechGreen else TextSecondary)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isStreaming) "LIVE • ${latencyMs}ms" else "OFFLINE READY",
-                            color = TextPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    // Action buttons (Fullscreen, Keyboard, Reset Zoom, Play/Stop)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (zoomScale > 1.05f) {
                             IconButton(
                                 onClick = {
                                     zoomScale = 1f
                                     panOffset = Offset.Zero
-                                },
-                                modifier = Modifier.size(34.dp)
+                                }
                             ) {
-                                Icon(Icons.Default.FitScreen, contentDescription = "Reset Zoom", tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.FitScreen,
+                                    contentDescription = "Reset Zoom",
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
 
-                        // Full Screen Toggle Button
-                        IconButton(
-                            onClick = { viewModel.setMirrorFullScreen(true) },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(CyanContainer, RoundedCornerShape(8.dp))
-                                .testTag("btn_toggle_fullscreen")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fullscreen,
-                                contentDescription = "Full Screen",
-                                tint = CyanPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Quick Floating Soft Keyboard
                         IconButton(
                             onClick = { viewModel.toggleFloatingKeyboard() },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(SlateCard, RoundedCornerShape(8.dp))
-                                .testTag("btn_mirror_open_keyboard")
+                            modifier = Modifier.testTag("btn_mirror_open_keyboard")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Keyboard,
                                 contentDescription = "Open Keyboard",
-                                tint = if (isTextFieldFocused) TechGreen else CyanPrimary,
-                                modifier = Modifier.size(18.dp)
+                                tint = if (isTextFieldFocused) colors.green else colors.primary,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
 
                         IconButton(
+                            onClick = { viewModel.setMirrorFullScreen(true) },
+                            modifier = Modifier.testTag("btn_toggle_fullscreen")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fullscreen,
+                                contentDescription = "Full Screen",
+                                tint = colors.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Surface(
                             onClick = {
                                 if (isStreaming) viewModel.stopScreenStream() else viewModel.startScreenStream()
                             },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isStreaming) colors.card else colors.primary,
+                            border = if (isStreaming) androidx.compose.foundation.BorderStroke(1.dp, colors.border) else null,
                             modifier = Modifier
-                                .size(34.dp)
-                                .background(if (isStreaming) SlateCard else CyanPrimary, RoundedCornerShape(8.dp))
+                                .size(48.dp)
                                 .testTag("btn_toggle_screen_stream")
                         ) {
-                            Icon(
-                                imageVector = if (isStreaming) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                contentDescription = "Toggle Stream",
-                                tint = if (isStreaming) TextPrimary else SlateBackground,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isStreaming) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                    contentDescription = if (isStreaming) "Stop Stream" else "Start Stream",
+                                    tint = if (isStreaming) colors.textPrimary else colors.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -334,7 +318,7 @@ fun ScreenMirrorScreen(
                     .weight(1f)
                     .clip(if (isFullScreen) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp))
                     .background(Color.Black)
-                    .border(if (isFullScreen) 0.dp else 1.dp, SlateBorder, if (isFullScreen) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp))
+                    .border(if (isFullScreen) 0.dp else 1.dp, colors.border, if (isFullScreen) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp))
                     .onGloballyPositioned { coordinates ->
                         imageContainerSize = coordinates.size
                     }
@@ -356,88 +340,94 @@ fun ScreenMirrorScreen(
                             }
                         }
                     }
-                    // 2. Direct Touch, Drag Pointer Tracking & Mouse Events (TeamViewer Remote Style)
+                    // 2. Direct Touch, Trackpad Relative Move, & Drag Pointer Tracking
                     .pointerInput(imageContainerSize, touchMode, zoomScale, panOffset) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val downOffset = down.position
-                            val coords = calculateNormalizedCoords(downOffset)
-                            touchPointerPos = downOffset
-                            isDraggingPointer = true
 
-                            if (coords != null) {
-                                viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
-                                if (touchMode == TouchControlMode.DRAG_LOCK) {
-                                    viewModel.client.sendMouseClick("left", "down")
+                            if (touchMode != TouchControlMode.TRACKPAD) {
+                                val coords = calculateNormalizedCoords(downOffset)
+                                if (coords != null) {
+                                    viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
+                                    if (touchMode == TouchControlMode.DRAG_LOCK) {
+                                        viewModel.client.sendMouseClick("left", "down")
+                                    }
                                 }
                             }
 
-                            var isDrag = false
                             do {
                                 val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                if (change != null && change.pressed) {
-                                    val currentPos = change.position
-                                    touchPointerPos = currentPos
-                                    val moveDelta = currentPos - downOffset
-                                    if (moveDelta.getDistance() > 10f) {
-                                        isDrag = true
-                                    }
-
-                                    if (touchMode == TouchControlMode.TRACKPAD) {
-                                        val positionChange = change.positionChange()
-                                        viewModel.client.sendMouseMove(positionChange.x * 1.5f, positionChange.y * 1.5f)
-                                    } else {
-                                        val currentCoords = calculateNormalizedCoords(currentPos)
-                                        if (currentCoords != null) {
-                                            viewModel.client.sendMouseMoveToNorm(currentCoords.first, currentCoords.second)
+                                val pressedPointers = event.changes.filter { it.pressed }
+                                if (pressedPointers.size == 1) {
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change != null && change.pressed) {
+                                        if (touchMode == TouchControlMode.TRACKPAD) {
+                                            val positionChange = change.positionChange()
+                                            if (positionChange.x != 0f || positionChange.y != 0f) {
+                                                viewModel.client.sendMouseMove(positionChange.x * 1.5f, positionChange.y * 1.5f)
+                                            }
+                                        } else {
+                                            val currentCoords = calculateNormalizedCoords(change.position)
+                                            if (currentCoords != null) {
+                                                viewModel.client.sendMouseMoveToNorm(currentCoords.first, currentCoords.second)
+                                            }
                                         }
                                     }
                                 }
-                            } while (event.changes.any { it.pressed })
+                            } while (pressedPointers.isNotEmpty())
 
-                            // Pointer release
-                            isDraggingPointer = false
                             if (touchMode == TouchControlMode.DRAG_LOCK) {
                                 viewModel.client.sendMouseClick("left", "up")
                             }
-                            touchPointerPos = null
                         }
                     }
-                    // 3. Tap, Double Tap, and Long Press Gestures
-                    .pointerInput(imageContainerSize, zoomScale, panOffset) {
+                    // 3. Tap, Double Tap, and Long Press Gestures (clicks at real cursor in Pad mode)
+                    .pointerInput(imageContainerSize, touchMode, zoomScale, panOffset, pcCursor.shape) {
                         detectTapGestures(
                             onTap = { tapOffset ->
-                                val coords = calculateNormalizedCoords(tapOffset)
-                                if (coords != null) {
-                                    viewModel.triggerHaptic(20)
-                                    viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
-                                    viewModel.client.sendMouseClick("left", "click")
-
-                                    // Automatic keyboard popup on text field click
-                                    if (viewModel.prefs.autoOpenKeyboardOnClick || viewModel.prefs.autoOpenKeyboardOnTextField) {
-                                        viewModel.client.checkInputFocus()
-                                        if (viewModel.prefs.autoOpenKeyboardOnClick) {
-                                            viewModel.openFloatingKeyboard()
-                                        }
+                                viewModel.triggerHaptic(20)
+                                showCursorClickPulse = true
+                                if (touchMode != TouchControlMode.TRACKPAD) {
+                                    val coords = calculateNormalizedCoords(tapOffset)
+                                    if (coords != null) {
+                                        viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
                                     }
+                                }
+                                viewModel.client.sendMouseClick("left", "click")
+
+                                // Auto-open phone keyboard directly on the Screen page when clicking a text field
+                                if (viewModel.prefs.autoOpenKeyboardOnClick) {
+                                    viewModel.openFloatingKeyboard()
+                                } else if (viewModel.prefs.autoOpenKeyboardOnTextField) {
+                                    if (pcCursor.shape == "ibeam") {
+                                        viewModel.openFloatingKeyboard()
+                                    }
+                                    viewModel.scheduleInputFocusCheck()
                                 }
                             },
                             onDoubleTap = { tapOffset ->
-                                val coords = calculateNormalizedCoords(tapOffset)
-                                if (coords != null) {
-                                    viewModel.triggerHaptic(30)
-                                    viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
-                                    viewModel.client.sendMouseClick("left", "double")
+                                viewModel.triggerHaptic(30)
+                                showCursorClickPulse = true
+                                if (touchMode != TouchControlMode.TRACKPAD) {
+                                    val coords = calculateNormalizedCoords(tapOffset)
+                                    if (coords != null) {
+                                        viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
+                                    }
                                 }
+                                viewModel.client.sendMouseClick("left", "double")
+                                viewModel.scheduleInputFocusCheck()
                             },
                             onLongPress = { tapOffset ->
-                                val coords = calculateNormalizedCoords(tapOffset)
-                                if (coords != null) {
-                                    viewModel.triggerHaptic(50)
-                                    viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
-                                    viewModel.client.sendMouseClick("right", "click")
+                                viewModel.triggerHaptic(50)
+                                showCursorClickPulse = true
+                                if (touchMode != TouchControlMode.TRACKPAD) {
+                                    val coords = calculateNormalizedCoords(tapOffset)
+                                    if (coords != null) {
+                                        viewModel.client.sendMouseMoveToNorm(coords.first, coords.second)
+                                    }
                                 }
+                                viewModel.client.sendMouseClick("right", "click")
                             }
                         )
                     }
@@ -459,15 +449,13 @@ fun ScreenMirrorScreen(
                             }
                     )
 
-                    // Touch Target Crosshair / Glow Indicator
-                    touchPointerPos?.let { pos ->
-                        Box(
-                            modifier = Modifier
-                                .offset { IntOffset(pos.x.roundToInt() - 20, pos.y.roundToInt() - 20) }
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(CyanPrimary.copy(alpha = 0.25f))
-                                .border(1.5.dp, CyanPrimary, CircleShape)
+                    // Live vector-sharp mirror of the real Windows PC cursor (position + shape)
+                    normToContainerOffset(pcCursor.x, pcCursor.y)?.let { cursorPos ->
+                        PcCursorOverlay(
+                            cursor = pcCursor,
+                            cursorScreenPosition = cursorPos,
+                            showClickPulse = showCursorClickPulse,
+                            modifier = Modifier.testTag("pc_cursor_overlay")
                         )
                     }
                 } else {
@@ -478,37 +466,37 @@ fun ScreenMirrorScreen(
                         modifier = Modifier.padding(20.dp)
                     ) {
                         if (isStreaming) {
-                            CircularProgressIndicator(color = CyanPrimary, modifier = Modifier.size(36.dp))
+                            CircularProgressIndicator(color = Color(0xFF00E5FF), modifier = Modifier.size(36.dp))
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "Connecting to PC Screen Stream...",
-                                color = TextPrimary,
+                                color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "Local Wi-Fi or Bluetooth • Zero Internet Required",
-                                color = TextSecondary,
+                                color = Color(0xFF94A3B8),
                                 fontSize = 11.sp
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Default.HighQuality,
                                 contentDescription = null,
-                                tint = CyanPrimary,
+                                tint = Color(0xFF00E5FF),
                                 modifier = Modifier.size(48.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "Local Remote Desktop Ready",
-                                color = TextPrimary,
+                                color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "TeamViewer-style touch control • Works 100% offline without internet",
-                                color = TextSecondary,
+                                color = Color(0xFF94A3B8),
                                 fontSize = 12.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
@@ -519,8 +507,9 @@ fun ScreenMirrorScreen(
                                     }
                                     viewModel.startScreenStream()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = SlateBackground),
-                                shape = RoundedCornerShape(10.dp)
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(48.dp)
                             ) {
                                 Text("Start Live Screen Stream", fontWeight = FontWeight.Bold)
                             }
@@ -542,13 +531,13 @@ fun ScreenMirrorScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(SlateBackground.copy(alpha = 0.85f))
-                                .border(1.dp, SlateBorder, RoundedCornerShape(12.dp))
+                                .background(colors.surface.copy(alpha = 0.88f))
+                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                                 .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Touch Mode Selector
+                            // Touch Mode Selector (48dp touch target)
                             IconButton(
                                 onClick = {
                                     touchMode = when (touchMode) {
@@ -557,8 +546,7 @@ fun ScreenMirrorScreen(
                                         TouchControlMode.DRAG_LOCK -> TouchControlMode.DIRECT_TOUCH
                                     }
                                     viewModel.triggerHaptic(15)
-                                },
-                                modifier = Modifier.size(36.dp)
+                                }
                             ) {
                                 Icon(
                                     imageVector = when (touchMode) {
@@ -567,21 +555,20 @@ fun ScreenMirrorScreen(
                                         TouchControlMode.DRAG_LOCK -> Icons.Default.Lock
                                     },
                                     contentDescription = "Touch Mode",
-                                    tint = CyanPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
-                            // Quick Soft Keyboard
+                            // Quick Soft Keyboard (48dp touch target)
                             IconButton(
-                                onClick = { viewModel.toggleFloatingKeyboard() },
-                                modifier = Modifier.size(36.dp)
+                                onClick = { viewModel.toggleFloatingKeyboard() }
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Keyboard,
                                     contentDescription = "Keyboard",
-                                    tint = if (isTextFieldFocused) TechGreen else TextPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = if (isTextFieldFocused) colors.green else colors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
@@ -591,26 +578,24 @@ fun ScreenMirrorScreen(
                                     onClick = {
                                         zoomScale = 1f
                                         panOffset = Offset.Zero
-                                    },
-                                    modifier = Modifier.size(36.dp)
+                                    }
                                 ) {
-                                    Icon(Icons.Default.FitScreen, contentDescription = "Fit Screen", tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.FitScreen, contentDescription = "Fit Screen", tint = colors.primary, modifier = Modifier.size(20.dp))
                                 }
                             }
 
-                            // Exit Full Screen
+                            // Exit Full Screen (48dp touch target)
                             IconButton(
                                 onClick = { viewModel.setMirrorFullScreen(false) },
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .background(CyanContainer, RoundedCornerShape(8.dp))
+                                    .background(colors.primaryContainer, RoundedCornerShape(10.dp))
                                     .testTag("btn_exit_fullscreen")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.FullscreenExit,
                                     contentDescription = "Exit Full Screen",
-                                    tint = CyanPrimary,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -627,18 +612,18 @@ fun ScreenMirrorScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = SlateSurface.copy(alpha = 0.9f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.4f))
+                            color = colors.surface.copy(alpha = 0.92f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Fullscreen, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Fullscreen, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Full Screen Active • Swipe back to exit",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -646,32 +631,70 @@ fun ScreenMirrorScreen(
                         }
                     }
                 }
+
+                // Smart Tap-to-Type Pill when a PC text field is active & keyboard is currently closed
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isTextFieldFocused && !isFloatingKeyboardOpen,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { -24 }),
+                    exit = fadeOut() + slideOutVertically(targetOffsetY = { -24 }),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (isFullScreen) 66.dp else 10.dp)
+                ) {
+                    Surface(
+                        onClick = { viewModel.openFloatingKeyboard() },
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.card.copy(alpha = 0.95f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("banner_mirror_pc_field_active")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.green)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "PC Text Field Active • Tap to Type",
+                                color = colors.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
-            // Bottom Quick Bar (In Normal Mode)
-            if (!isFullScreen) {
+            // Bottom Quick Bar (Hidden in Full Screen or while the phone keyboard is open)
+            if (!isFullScreen && !isFloatingKeyboardOpen) {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .height(52.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Left Click
                     Button(
                         onClick = { viewModel.onLeftClick() },
-                        colors = ButtonDefaults.buttonColors(containerColor = SlateCard, contentColor = TextPrimary),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.card, contentColor = colors.textPrimary),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1f)
                             .fillMaxHeight()
-                            .border(1.dp, SlateBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
                     ) {
-                        Text("Left Click", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Left", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
 
-                    // Touch Mode Switcher Chip
                     Button(
                         onClick = {
                             touchMode = when (touchMode) {
@@ -682,14 +705,14 @@ fun ScreenMirrorScreen(
                             viewModel.triggerHaptic(15)
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (touchMode == TouchControlMode.DRAG_LOCK) CyanContainer else SlateCard,
-                            contentColor = if (touchMode == TouchControlMode.DRAG_LOCK) CyanPrimary else TextSecondary
+                            containerColor = if (touchMode == TouchControlMode.DRAG_LOCK) colors.primaryContainer else colors.surface,
+                            contentColor = if (touchMode == TouchControlMode.DRAG_LOCK) colors.primary else colors.textPrimary
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.25f)
                             .fillMaxHeight()
-                            .border(1.dp, SlateBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, if (touchMode == TouchControlMode.DRAG_LOCK) colors.primary.copy(alpha = 0.5f) else colors.border, RoundedCornerShape(14.dp))
                     ) {
                         Icon(
                             imageVector = when (touchMode) {
@@ -698,54 +721,42 @@ fun ScreenMirrorScreen(
                                 TouchControlMode.DRAG_LOCK -> Icons.Default.Lock
                             },
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = when (touchMode) {
                                 TouchControlMode.DIRECT_TOUCH -> "Direct"
-                                TouchControlMode.TRACKPAD -> "Trackpad"
-                                TouchControlMode.DRAG_LOCK -> "Drag Lock"
+                                TouchControlMode.TRACKPAD -> "Pad"
+                                TouchControlMode.DRAG_LOCK -> "Drag"
                             },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
                         )
                     }
 
-                    // Enter Key
                     Button(
-                        onClick = { viewModel.sendKeyPress("enter") },
-                        colors = ButtonDefaults.buttonColors(containerColor = SlateCard, contentColor = CyanPrimary),
-                        shape = RoundedCornerShape(10.dp),
+                        onClick = { viewModel.onRightClick() },
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.card, contentColor = colors.textPrimary),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .border(1.dp, SlateBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
                     ) {
-                        Text("Enter", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-
-                    // Right Click
-                    Button(
-                        onClick = { viewModel.onRightClick() },
-                        colors = ButtonDefaults.buttonColors(containerColor = SlateCard, contentColor = TextPrimary),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .fillMaxHeight()
-                            .border(1.dp, SlateBorder, RoundedCornerShape(10.dp))
-                    ) {
-                        Text("Right Click", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Right", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }
-
-            // Floating Soft Keyboard Bar for Direct Typing on Mirrored PC Screen
-            FloatingTypingBar(
-                viewModel = viewModel,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
+
+        // Invisible IME Bridge + Compact Special Keys Strip for Direct Typing on PC
+        FloatingTypingBar(
+            viewModel = viewModel,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        )
     }
 }
 
@@ -755,21 +766,22 @@ private fun QualityChip(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (isSelected) CyanPrimary else Color.Transparent,
-        modifier = Modifier.height(30.dp)
+        shape = RoundedCornerShape(11.dp),
+        color = if (isSelected) colors.primary else Color.Transparent,
+        modifier = Modifier.height(48.dp)
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
-                color = if (isSelected) SlateBackground else TextSecondary,
-                fontSize = 11.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                color = if (isSelected) colors.onPrimary else colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             )
         }
     }

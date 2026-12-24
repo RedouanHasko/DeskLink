@@ -29,6 +29,13 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
+data class PcCursorState(
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val shape: String = "arrow",
+    val visible: Boolean = true
+)
+
 class RemoteClient(
     private val scope: CoroutineScope
 ) {
@@ -65,10 +72,28 @@ class RemoteClient(
     private val _isTextFieldFocused = MutableStateFlow(false)
     val isTextFieldFocused: StateFlow<Boolean> = _isTextFieldFocused.asStateFlow()
 
-    // Virtual cursor coordinates for demo mode
+    private val _inputFocusEvents = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
+    val inputFocusEvents: SharedFlow<Boolean> = _inputFocusEvents.asSharedFlow()
+
+    private val _pcCursorState = MutableStateFlow(PcCursorState())
+    val pcCursorState: StateFlow<PcCursorState> = _pcCursorState.asStateFlow()
+
+    // Virtual cursor coordinates & interactive input field for demo mode
     val demoCursorX = MutableStateFlow(0.5f)
     val demoCursorY = MutableStateFlow(0.5f)
     val demoLastKey = MutableStateFlow("")
+    private val demoInputText = MutableStateFlow("")
+
+    private fun isInsideDemoInputBox(nx: Float, ny: Float): Boolean {
+        return nx in 0.125f..0.875f && ny in 0.57f..0.72f
+    }
+
+    private fun syncDemoCursor(nx: Float, ny: Float) {
+        demoCursorX.value = nx
+        demoCursorY.value = ny
+        val shape = if (isInsideDemoInputBox(nx, ny)) "ibeam" else "arrow"
+        _pcCursorState.value = PcCursorState(x = nx, y = ny, shape = shape, visible = true)
+    }
 
     fun connect(ip: String, port: Int = 8765) {
         disconnect()
@@ -167,26 +192,44 @@ class RemoteClient(
                 isAntiAlias = true
             }
 
+            val inputBgPaint = Paint().apply { color = Color.rgb(12, 19, 32) }
+            val inputBorderPaint = Paint().apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+                isAntiAlias = true
+            }
+
             while (isActive && _connectionState.value is ConnectionState.DemoMode) {
                 // Draw simulated desktop
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
                 // Simulated app window
                 canvas.drawRoundRect(60f, 40f, 580f, 290f, 16f, 16f, windowPaint)
-                canvas.drawText("Windows 11 Desktop (Live Stream Preview)", 80f, 90f, textPaint)
-                canvas.drawText("Move trackpad or press keys to test control!", 80f, 140f, textPaint)
-                canvas.drawText("Last Key: ${demoLastKey.value.ifEmpty { "None" }}", 80f, 190f, accentPaint)
-                canvas.drawText("Cursor: (${(demoCursorX.value * 1920).toInt()}, ${(demoCursorY.value * 1080).toInt()})", 80f, 230f, textPaint)
+                canvas.drawText("Windows 11 Desktop (Live Preview)", 80f, 88f, textPaint)
+                canvas.drawText("Move cursor or tap the box below to type live", 80f, 128f, accentPaint)
+                canvas.drawText("Last Key: ${demoLastKey.value.ifEmpty { "None" }}", 80f, 164f, textPaint)
+
+                // Interactive simulated PC text field (x: 80..560, y: 205..260 -> norm 0.125..0.875, 0.57..0.72)
+                val focused = _isTextFieldFocused.value
+                inputBorderPaint.color = if (focused) Color.rgb(0, 229, 255) else Color.rgb(71, 85, 105)
+                canvas.drawRoundRect(80f, 205f, 560f, 260f, 10f, 10f, inputBgPaint)
+                canvas.drawRoundRect(80f, 205f, 560f, 260f, 10f, 10f, inputBorderPaint)
+                val shownText = demoInputText.value
+                val displayText = if (shownText.isEmpty()) {
+                    if (focused) "|" else "Click here to type on PC..."
+                } else {
+                    if (focused) "$shownText|" else shownText
+                }
+                val boxTextPaint = Paint().apply {
+                    color = if (shownText.isEmpty() && !focused) Color.rgb(148, 163, 184) else Color.rgb(241, 245, 249)
+                    textSize = 20f
+                    isAntiAlias = true
+                }
+                canvas.drawText(displayText.takeLast(36), 96f, 240f, boxTextPaint)
 
                 // Simulated taskbar
                 canvas.drawRect(0f, (height - 40).toFloat(), width.toFloat(), height.toFloat(), taskbarPaint)
                 // Simulated start icon
                 canvas.drawCircle(40f, (height - 20).toFloat(), 12f, accentPaint)
-
-                // Draw cursor
-                val cx = demoCursorX.value * width
-                val cy = demoCursorY.value * height
-                val cursorPaint = Paint().apply { color = Color.CYAN }
-                canvas.drawCircle(cx, cy, 7f, cursorPaint)
 
                 val stream = ByteArrayOutputStream()
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)
@@ -226,10 +269,23 @@ class RemoteClient(
                 }
                 "input_focus" -> {
                     val isText = json.optBoolean("is_text_field", false)
+                    val fromClick = json.optBoolean("from_click", false)
+                    val wasText = _isTextFieldFocused.value
                     _isTextFieldFocused.value = isText
-                    if (isText) {
+                    if (isText && (!wasText || fromClick)) {
+                        _inputFocusEvents.tryEmit(true)
                         _actionLog.value = "PC Text Field Active"
+                    } else if (!isText && wasText) {
+                        _inputFocusEvents.tryEmit(false)
                     }
+                }
+                "cursor_state" -> {
+                    val cur = _pcCursorState.value
+                    val x = json.optDouble("x", cur.x.toDouble()).toFloat().coerceIn(0f, 1f)
+                    val y = json.optDouble("y", cur.y.toDouble()).toFloat().coerceIn(0f, 1f)
+                    val shape = json.optString("shape", cur.shape)
+                    val visible = json.optBoolean("visible", true)
+                    _pcCursorState.value = PcCursorState(x = x, y = y, shape = shape, visible = visible)
                 }
             }
         } catch (e: Exception) {
@@ -278,8 +334,7 @@ class RemoteClient(
         if (_connectionState.value is ConnectionState.DemoMode) {
             val nx = (demoCursorX.value + dx * 0.002f).coerceIn(0f, 1f)
             val ny = (demoCursorY.value + dy * 0.002f).coerceIn(0f, 1f)
-            demoCursorX.value = nx
-            demoCursorY.value = ny
+            syncDemoCursor(nx, ny)
             return
         }
         val json = JSONObject().apply {
@@ -291,22 +346,32 @@ class RemoteClient(
     }
 
     fun sendMouseMoveToNorm(normX: Float, normY: Float) {
+        val cx = normX.coerceIn(0f, 1f)
+        val cy = normY.coerceIn(0f, 1f)
         if (_connectionState.value is ConnectionState.DemoMode) {
-            demoCursorX.value = normX.coerceIn(0f, 1f)
-            demoCursorY.value = normY.coerceIn(0f, 1f)
+            syncDemoCursor(cx, cy)
             return
         }
+        // Optimistic local cursor update; live server cursor_state snaps shape & exact position
+        _pcCursorState.value = _pcCursorState.value.copy(x = cx, y = cy, visible = true)
         val json = JSONObject().apply {
             put("type", "mouse_move_to_norm")
-            put("x", normX.toDouble())
-            put("y", normY.toDouble())
+            put("x", cx.toDouble())
+            put("y", cy.toDouble())
         }
         sendJson(json)
     }
 
     fun sendMouseClick(button: String = "left", action: String = "click") {
         _actionLog.value = "Mouse: $button $action"
-        if (_connectionState.value is ConnectionState.DemoMode) return
+        if (_connectionState.value is ConnectionState.DemoMode) {
+            if (button == "left" && (action == "click" || action == "double")) {
+                val hitInput = isInsideDemoInputBox(demoCursorX.value, demoCursorY.value)
+                _isTextFieldFocused.value = hitInput
+                _inputFocusEvents.tryEmit(hitInput)
+            }
+            return
+        }
         val json = JSONObject().apply {
             put("type", "mouse_click")
             put("button", button)
@@ -328,7 +393,16 @@ class RemoteClient(
     fun sendKeyPress(key: String) {
         _actionLog.value = "Key: $key"
         demoLastKey.value = key
-        if (_connectionState.value is ConnectionState.DemoMode) return
+        if (_connectionState.value is ConnectionState.DemoMode) {
+            when (key.lowercase()) {
+                "backspace" -> if (demoInputText.value.isNotEmpty()) {
+                    demoInputText.value = demoInputText.value.dropLast(1)
+                }
+                "enter", "return" -> demoInputText.value = ""
+                "space" -> demoInputText.value += " "
+            }
+            return
+        }
         val json = JSONObject().apply {
             put("type", "key_press")
             put("key", key)
@@ -372,7 +446,10 @@ class RemoteClient(
     fun sendTypeText(text: String) {
         _actionLog.value = "Type text: \"$text\""
         demoLastKey.value = text
-        if (_connectionState.value is ConnectionState.DemoMode) return
+        if (_connectionState.value is ConnectionState.DemoMode) {
+            demoInputText.value += text
+            return
+        }
         val json = JSONObject().apply {
             put("type", "type_text")
             put("text", text)

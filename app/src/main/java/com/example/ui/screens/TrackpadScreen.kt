@@ -68,17 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.FloatingTypingBar
-import com.example.ui.theme.CyanContainer
-import com.example.ui.theme.CyanPrimary
-import com.example.ui.theme.SlateBackground
-import com.example.ui.theme.SlateBorder
-import com.example.ui.theme.SlateCard
-import com.example.ui.theme.SlateSurface
-import com.example.ui.theme.TechAmber
-import com.example.ui.theme.TechGreen
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.DeskLinkTheme
 import com.example.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -89,6 +79,7 @@ fun TrackpadScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val colors = DeskLinkTheme.colors
     val isDragLock by viewModel.isDragLockActive.collectAsState()
     val isFloatingKeyboardOpen by viewModel.showFloatingKeyboard.collectAsState()
     val isPcFieldActive by viewModel.isPcTextFieldActive.collectAsState()
@@ -130,7 +121,7 @@ fun TrackpadScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SlateBackground)
+            .background(colors.background)
             .testTag("trackpad_screen")
     ) {
         // ==========================================
@@ -332,8 +323,8 @@ fun TrackpadScreen(
                 val maxPullDist = 24.dp.toPx()
 
                 val baseDotRadius = 1.6.dp.toPx()
-                val relaxedColor = Color(0xFF1E2D4A).copy(alpha = 0.45f)
-                val neonCyan = Color(0xFF00E5FF)
+                val relaxedColor = colors.dotRelaxed.copy(alpha = if (colors.isDark) 0.45f else 0.35f)
+                val neonCyan = colors.primary
 
                 val touches = activeTouches
                 val strength = touchStrength
@@ -430,7 +421,7 @@ fun TrackpadScreen(
                 // Subtle edge scroll guide accent on the right border
                 val edgeGuideX = size.width - 3.dp.toPx()
                 drawLine(
-                    color = if (isScrollingEdge) neonCyan else Color(0xFF1E2D4A).copy(alpha = 0.3f),
+                    color = if (isScrollingEdge) neonCyan else colors.dotRelaxed.copy(alpha = 0.3f),
                     start = Offset(edgeGuideX, size.height * 0.2f),
                     end = Offset(edgeGuideX, size.height * 0.8f),
                     strokeWidth = if (isScrollingEdge) 3.5.dp.toPx() else 1.5.dp.toPx()
@@ -451,8 +442,8 @@ fun TrackpadScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SlateCard.copy(alpha = 0.95f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.8f)),
+                color = colors.card.copy(alpha = 0.95f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.8f)),
                 shadowElevation = 8.dp
             ) {
                 Row(
@@ -463,12 +454,12 @@ fun TrackpadScreen(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(CyanPrimary)
+                            .background(colors.primary)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = gestureHudText ?: "",
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -486,134 +477,99 @@ fun TrackpadScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = SlateCard.copy(alpha = 0.82f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder.copy(alpha = 0.8f)),
+                color = colors.card.copy(alpha = 0.9f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border.copy(alpha = 0.9f)),
                 shadowElevation = 6.dp,
                 modifier = Modifier.testTag("smart_top_capsule")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Speed Selector Capsule button
+                    // Speed Selector Pill
                     Surface(
                         onClick = { showSpeedSlider = !showSpeedSlider },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (showSpeedSlider) CyanContainer else Color.Transparent
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (showSpeedSlider) colors.primaryContainer else Color.Transparent,
+                        modifier = Modifier.height(48.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Speed,
                                 contentDescription = "Speed",
-                                tint = if (showSpeedSlider) CyanPrimary else TextSecondary,
-                                modifier = Modifier.size(15.dp)
+                                tint = if (showSpeedSlider) colors.primary else colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "${"%.1f".format(mouseSensitivity)}x",
-                                color = if (showSpeedSlider) CyanPrimary else TextPrimary,
-                                fontSize = 11.sp,
+                                color = if (showSpeedSlider) colors.primary else colors.textPrimary,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
-                    // Drag Lock Toggle Badge
+                    // Drag Lock Pill
                     Surface(
                         onClick = { viewModel.toggleDragLock() },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isDragLock) TechAmber else Color.Transparent,
-                        modifier = Modifier.testTag("btn_minimal_drag_lock")
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isDragLock) colors.amber else Color.Transparent,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_minimal_drag_lock")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = if (isDragLock) Icons.Default.Lock else Icons.Default.LockOpen,
                                 contentDescription = "Drag Lock",
-                                tint = if (isDragLock) SlateBackground else TextSecondary,
-                                modifier = Modifier.size(14.dp)
+                                tint = if (isDragLock) Color.White else colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isDragLock) "Locked" else "Drag",
-                                color = if (isDragLock) SlateBackground else TextSecondary,
-                                fontSize = 11.sp,
+                                color = if (isDragLock) Color.White else colors.textSecondary,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
-                    // Quick PC Keys Drawer Button
-                    Surface(
-                        onClick = { showQuickKeysSheet = !showQuickKeysSheet },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (showQuickKeysSheet) CyanContainer else Color.Transparent,
-                        modifier = Modifier.testTag("btn_quick_keys_drawer")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Keyboard,
-                                contentDescription = "Keys",
-                                tint = if (showQuickKeysSheet) CyanPrimary else TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Keys",
-                                color = if (showQuickKeysSheet) CyanPrimary else TextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    // Quick Soft Keyboard / Floating Type Button
+                    // Quick Type Pill
                     Surface(
                         onClick = { viewModel.toggleFloatingKeyboard() },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isFloatingKeyboardOpen) CyanContainer else Color.Transparent,
-                        modifier = Modifier.testTag("btn_toggle_floating_type")
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isFloatingKeyboardOpen) colors.primaryContainer else Color.Transparent,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_toggle_floating_type")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Keyboard,
                                 contentDescription = "Type",
-                                tint = if (isFloatingKeyboardOpen) CyanPrimary else TextSecondary,
-                                modifier = Modifier.size(14.dp)
+                                tint = if (isFloatingKeyboardOpen) colors.primary else colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Type",
-                                color = if (isFloatingKeyboardOpen) CyanPrimary else TextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
+                                color = if (isFloatingKeyboardOpen) colors.primary else colors.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
-                    }
-
-                    // Full Screen / Toggle Bottom Buttons Button
-                    IconButton(
-                        onClick = { showBottomClickBar = !showBottomClickBar },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (showBottomClickBar) Icons.Default.TouchApp else Icons.Default.PanTool,
-                            contentDescription = "Toggle Buttons",
-                            tint = if (showBottomClickBar) CyanPrimary else TextTertiary,
-                            modifier = Modifier.size(14.dp)
-                        )
                     }
                 }
             }
@@ -628,24 +584,26 @@ fun TrackpadScreen(
             exit = fadeOut() + slideOutVertically(targetOffsetY = { -20 }),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 56.dp)
+                .padding(top = 66.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = SlateCard.copy(alpha = 0.95f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f)),
+                color = colors.card.copy(alpha = 0.96f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
                 shadowElevation = 8.dp,
                 modifier = Modifier
                     .width(260.dp)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Sensitivity",
-                        color = TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -658,9 +616,9 @@ fun TrackpadScreen(
                         },
                         valueRange = 0.5f..3.0f,
                         colors = SliderDefaults.colors(
-                            thumbColor = CyanPrimary,
-                            activeTrackColor = CyanPrimary,
-                            inactiveTrackColor = SlateBorder
+                            thumbColor = colors.primary,
+                            activeTrackColor = colors.primary,
+                            inactiveTrackColor = colors.border
                         ),
                         modifier = Modifier.weight(1f)
                     )
@@ -672,7 +630,7 @@ fun TrackpadScreen(
         // 5. SMART TACTILE CLICK BAR (BOTTOM GLASS DOCK)
         // ==========================================
         AnimatedVisibility(
-            visible = showBottomClickBar,
+            visible = showBottomClickBar && !isFloatingKeyboardOpen,
             enter = fadeIn() + slideInVertically(initialOffsetY = { 60 }),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { 60 }),
             modifier = Modifier
@@ -680,13 +638,13 @@ fun TrackpadScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SlateSurface.copy(alpha = 0.85f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder.copy(alpha = 0.7f)),
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surface.copy(alpha = 0.94f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border.copy(alpha = 0.9f)),
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(54.dp)
                     .testTag("smart_bottom_click_bar")
             ) {
                 Row(
@@ -698,10 +656,7 @@ fun TrackpadScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
+                            .clickable {
                                 viewModel.onLeftClick()
                             }
                             .testTag("btn_minimal_left_click"),
@@ -710,14 +665,14 @@ fun TrackpadScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(CyanPrimary)
+                                    .background(colors.primary)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "LEFT CLICK",
-                                color = TextPrimary,
+                                text = "LEFT",
+                                color = colors.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
@@ -725,22 +680,29 @@ fun TrackpadScreen(
                         }
                     }
 
-                    // Sleek Center Divider & Middle Click
+                    // Middle Click (48dp touch target)
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(SlateCard)
                             .clickable { viewModel.onMiddleClick() }
                             .testTag("btn_minimal_middle_click"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "MID",
-                            color = CyanPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "MID",
+                                color = colors.primary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
 
                     // Right Click Half
@@ -748,10 +710,7 @@ fun TrackpadScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
+                            .clickable {
                                 viewModel.onRightClick()
                             }
                             .testTag("btn_minimal_right_click"),
@@ -759,8 +718,8 @@ fun TrackpadScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "RIGHT CLICK",
-                                color = TextPrimary,
+                                text = "RIGHT",
+                                color = colors.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
@@ -768,9 +727,9 @@ fun TrackpadScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(CyanPrimary)
+                                    .background(colors.primary)
                             )
                         }
                     }
@@ -791,9 +750,9 @@ fun TrackpadScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = SlateCard.copy(alpha = 0.96f)),
+                colors = CardDefaults.cardColors(containerColor = colors.card.copy(alpha = 0.96f)),
                 shape = RoundedCornerShape(18.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -806,16 +765,15 @@ fun TrackpadScreen(
                     ) {
                         Text(
                             text = "QUICK PC SHORTCUTS",
-                            color = CyanPrimary,
+                            color = colors.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
                         IconButton(
-                            onClick = { showQuickKeysSheet = false },
-                            modifier = Modifier.size(24.dp)
+                            onClick = { showQuickKeysSheet = false }
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
 
@@ -857,30 +815,32 @@ fun TrackpadScreen(
             exit = fadeOut() + slideOutVertically(targetOffsetY = { -30 }),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 54.dp)
+                .padding(top = 66.dp)
         ) {
             Surface(
                 onClick = { viewModel.openFloatingKeyboard() },
                 shape = RoundedCornerShape(20.dp),
-                color = SlateCard.copy(alpha = 0.95f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary),
+                color = colors.card.copy(alpha = 0.96f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary),
                 shadowElevation = 8.dp,
-                modifier = Modifier.testTag("banner_pc_field_active")
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("banner_pc_field_active")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(TechGreen)
+                            .background(colors.green)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "PC Text Field Active • Tap to Type",
-                        color = CyanPrimary,
+                        color = colors.primary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -904,17 +864,18 @@ private fun MinimalPillKey(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = DeskLinkTheme.colors
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
-        color = SlateSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
-        modifier = modifier.height(36.dp)
+        color = colors.surfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        modifier = modifier.height(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
-                color = TextPrimary,
+                color = colors.textPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
